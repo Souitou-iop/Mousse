@@ -247,11 +247,15 @@ final class PermissionDragAssistantControllerTests: XCTestCase {
 
     private var settingsFrame: NSRect?
     private var frontmost: String?
+    /// A fixed virtual display so placement assertions do not depend on the CI runner's screen.
+    private let screen = NSRect(x: 0, y: 0, width: 2400, height: 1400)
 
     private func makeController() -> PermissionDragAssistantController {
         PermissionDragAssistantController(
             settingsWindowFrame: { self.settingsFrame },
-            frontmostBundleID: { self.frontmost })
+            frontmostBundleID: { self.frontmost },
+            screenVisibleFrame: { _ in self.screen },
+            fallbackVisibleFrame: { self.screen })
     }
 
     func testHelperAppearsBelowSettingsWindowAfterFirstTick() throws {
@@ -303,10 +307,8 @@ final class PermissionDragAssistantControllerTests: XCTestCase {
         let settled = try XCTUnwrap(controller.followOnceForTesting())
         XCTAssertTrue(settled.visible, "helper must appear even without window geometry")
         XCTAssertTrue(controller.isUsingFallbackPosition)
-        if let screen = NSScreen.main {
-            XCTAssertEqual(settled.frame.midX, screen.visibleFrame.midX, accuracy: 2)
-            XCTAssertGreaterThan(settled.frame.minY, screen.visibleFrame.minY)
-        }
+        XCTAssertEqual(settled.frame.midX, screen.midX, accuracy: 2)
+        XCTAssertGreaterThan(settled.frame.minY, screen.minY)
     }
 
     /// A readable Settings window always wins over the fallback, and clearing it re-arms the

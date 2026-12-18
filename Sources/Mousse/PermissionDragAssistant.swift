@@ -191,12 +191,23 @@ final class PermissionDragAssistantController {
     /// Injected in tests so the follow loop can be driven without System Settings on screen.
     private let settingsWindowFrame: () -> NSRect?
     private let frontmostBundleID: () -> String?
+    /// Injected in tests so placement assertions do not depend on the CI display's resolution.
+    private let screenVisibleFrame: (NSRect) -> NSRect?
+    private let fallbackVisibleFrame: () -> NSRect?
 
     init(settingsWindowFrame: (() -> NSRect?)? = nil,
-         frontmostBundleID: (() -> String?)? = nil) {
+         frontmostBundleID: (() -> String?)? = nil,
+         screenVisibleFrame: ((NSRect) -> NSRect?)? = nil,
+         fallbackVisibleFrame: (() -> NSRect?)? = nil) {
         self.settingsWindowFrame = settingsWindowFrame ?? { Self.systemSettingsWindowFrame() }
         self.frontmostBundleID = frontmostBundleID ?? {
             NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        }
+        self.screenVisibleFrame = screenVisibleFrame ?? { frame in
+            Self.screen(containingMostOf: frame)?.visibleFrame
+        }
+        self.fallbackVisibleFrame = fallbackVisibleFrame ?? {
+            (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
         }
     }
 
@@ -325,12 +336,12 @@ final class PermissionDragAssistantController {
 
         let target: NSRect
         if let settingsFrame = settingsWindowFrame(),
-           let screen = Self.screen(containingMostOf: settingsFrame) {
+           let visibleFrame = screenVisibleFrame(settingsFrame) {
             hasSeenSettingsWindow = true
             missingSamples = 0
             isUsingFallbackPosition = false
             target = Self.attachedFrame(to: settingsFrame, panelSize: panel.frame.size,
-                                        visibleFrame: screen.visibleFrame)
+                                        visibleFrame: visibleFrame)
         } else {
             missingSamples += 1
             // Settings can take a few seconds to launch on a cold Mac. Give it that long, then
@@ -338,9 +349,9 @@ final class PermissionDragAssistantController {
             // no matter how long we wait.
             guard missingSamples >= Self.settingsLaunchSamples else { return }
             isUsingFallbackPosition = true
-            guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+            guard let visibleFrame = fallbackVisibleFrame() else { return }
             target = Self.fallbackFrame(panelSize: panel.frame.size,
-                                        visibleFrame: screen.visibleFrame)
+                                        visibleFrame: visibleFrame)
         }
         guard !hasAnimatedIn else {
             if panel.frame != target { panel.setFrame(target, display: true) }
