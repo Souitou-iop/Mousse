@@ -174,6 +174,16 @@ struct SettingsView: View {
                         ProgressView().controlSize(.small)
                         Text(Localized.text("update.downloading"))
                     }
+                case .installing:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(Localized.text("update.installing"))
+                    }
+                case .restarting:
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(Localized.text("update.restarting"))
+                    }
                 case .saved:
                     Button(Localized.text("update.revealDownload")) {
                         if case .saved(let url) = updates.downloadState {

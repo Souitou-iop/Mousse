@@ -286,6 +286,8 @@
 "update.failedHint" = "GitHub Releases에 연결할 수 없습니다.";
 "update.downloadVersion" = "%@ 다운로드";
 "update.downloading" = "다운로드 중…";
+"update.installing" = "설치 중…";
+"update.restarting" = "다시 시작 중…";
 "update.revealDownload" = "Finder에서 보기";
 "update.retryDownload" = "다운로드 다시 시도";
 "update.releaseNotes" = "%@ 변경 사항";

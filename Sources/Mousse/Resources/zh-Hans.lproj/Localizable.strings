@@ -286,6 +286,8 @@
 "update.failedHint" = "无法连接 GitHub Releases。";
 "update.downloadVersion" = "下载 %@";
 "update.downloading" = "正在下载…";
+"update.installing" = "正在安装…";
+"update.restarting" = "正在重启…";
 "update.revealDownload" = "在访达中显示";
 "update.retryDownload" = "重试下载";
 "update.releaseNotes" = "%@ 更新内容";

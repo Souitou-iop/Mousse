@@ -129,6 +129,10 @@ final class UpdateChecker: ObservableObject {
     enum DownloadState: Equatable {
         case idle
         case downloading
+        case installing
+        case restarting
+        /// Only reached when the app's location cannot be written (read-only volume, etc.);
+        /// the verified bundle stays in Downloads for a manual move.
         case saved(URL)
         case failed(String)
     }
@@ -149,6 +153,10 @@ final class UpdateChecker: ObservableObject {
     private let fileManager: FileManager
     private let defaults: UserDefaults
     private let downloadsDirectory: URL?
+    private let appBundleURL: URL
+    private let installBundle: (URL, URL, String) throws -> UpdateInstaller.Installation
+    private let scheduleRelaunch: (UpdateInstaller.Installation) throws -> Void
+    private let terminate: () -> Void
     private var automaticTimer: Timer?
     private var checkTask: Task<Phase, Never>?
     private var downloadTask: Task<Void, Never>?
@@ -163,11 +171,22 @@ final class UpdateChecker: ObservableObject {
          defaults: UserDefaults = .standard,
          fileManager: FileManager = .default,
          downloadsDirectory: URL? = nil,
+         appBundleURL: URL? = nil,
+         installBundle: ((URL, URL, String) throws -> UpdateInstaller.Installation)? = nil,
+         scheduleRelaunch: ((UpdateInstaller.Installation) throws -> Void)? = nil,
+         terminate: (() -> Void)? = nil,
          fetch: ((URLRequest) async throws -> (Data, URLResponse))? = nil) {
         self.currentVersionOverride = currentVersion
         self.defaults = defaults
         self.fileManager = fileManager
         self.downloadsDirectory = downloadsDirectory
+        self.appBundleURL = appBundleURL ?? Bundle.main.bundleURL
+        self.installBundle = installBundle ?? { downloaded, target, version in
+            try UpdateInstaller.install(downloadedBundle: downloaded, over: target,
+                                        expectedVersion: version, fileManager: fileManager)
+        }
+        self.scheduleRelaunch = scheduleRelaunch ?? { try UpdateInstaller.scheduleRelaunch(installation: $0) }
+        self.terminate = terminate ?? { NSApp.terminate(nil) }
         self.fetch = fetch ?? { request in try await URLSession.shared.data(for: request) }
     }
 
@@ -291,9 +310,11 @@ final class UpdateChecker: ObservableObject {
     // MARK: Downloading
 
     /// Downloads the archive for this build's architecture, verifies it against the release's
-    /// `SHA256SUMS`, unpacks it into `~/Downloads/Mousse-<version>` and reveals the bundle.
-    /// It never replaces a running app: the user moves it into place themselves, which keeps the
-    /// app's location (and any launcher/symlink setup) under their control.
+    /// `SHA256SUMS`, unpacks it into `~/Downloads/Mousse-<version>`, then validates and atomically
+    /// installs the new bundle over the running app's own location before quitting so a detached
+    /// helper relaunches it (rolling back to the old bundle if the new one fails to start). If
+    /// the app's location is not writable, the verified bundle stays in Downloads and is revealed
+    /// in Finder for a manual move.
     func download(_ release: ReleaseInfo) {
         guard downloadTask == nil else { return }
         downloadState = .downloading
@@ -317,8 +338,38 @@ final class UpdateChecker: ObservableObject {
                     throw UpdateError.checksumMismatch(archive.name)
                 }
                 let destination = try unpack(archiveData, version: release.version)
-                downloadState = .saved(destination)
-                NSWorkspace.shared.activateFileViewerSelecting([destination])
+                downloadState = .installing
+                let installation: UpdateInstaller.Installation
+                do {
+                    installation = try installBundle(destination, appBundleURL, release.version)
+                } catch {
+                    let recoverable: Bool
+                    if case UpdateInstaller.InstallError.targetNotWritable = error {
+                        recoverable = true
+                    } else if case UpdateInstaller.InstallError.backupFailed = error {
+                        recoverable = true
+                    } else if case UpdateInstaller.InstallError.stagingFailed = error {
+                        recoverable = true
+                    } else {
+                        recoverable = false
+                    }
+                    guard recoverable else { throw error }
+                    // The app's own location is not replaceable (read-only volume, permissions):
+                    // keep the verified bundle in Downloads and let the user move it by hand.
+                    NSLog("Mousse: automatic update install failed, keeping download: \(error.localizedDescription)")
+                    downloadState = .saved(destination)
+                    NSWorkspace.shared.activateFileViewerSelecting([destination])
+                    return
+                }
+                downloadState = .restarting
+                do {
+                    try scheduleRelaunch(installation)
+                } catch {
+                    UpdateInstaller.rollback(installation, fileManager: fileManager)
+                    downloadState = .failed(error.localizedDescription)
+                    return
+                }
+                terminate()
             } catch {
                 downloadState = .failed(error.localizedDescription)
             }

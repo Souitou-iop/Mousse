@@ -286,6 +286,8 @@
 "update.failedHint" = "Could not reach GitHub Releases.";
 "update.downloadVersion" = "Download %@";
 "update.downloading" = "Downloading…";
+"update.installing" = "Installing…";
+"update.restarting" = "Restarting…";
 "update.revealDownload" = "Show in Finder";
 "update.retryDownload" = "Retry Download";
 "update.releaseNotes" = "What's new in %@";

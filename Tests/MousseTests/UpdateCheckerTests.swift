@@ -216,7 +216,7 @@ final class UpdateCheckerTests: XCTestCase {
         XCTAssertEqual(requests, 1)
     }
 
-    // MARK: Download pipeline (stubbed transport, real hashing + unpack)
+    // MARK: Download + install pipeline (stubbed transport, real hashing + unpack)
 
     private func archiveBytes() throws -> Data {
         // A tiny real zip so `ditto -x -k` succeeds and produces Mousse.app.
@@ -226,6 +226,8 @@ final class UpdateCheckerTests: XCTestCase {
         try FileManager.default.createDirectory(at: bundle.appendingPathComponent("Contents/MacOS"),
                                                 withIntermediateDirectories: true)
         try Data("binary".utf8).write(to: bundle.appendingPathComponent("Contents/MacOS/Mousse"))
+        try Data(bundleInfo(version: "0.31.0").utf8)
+            .write(to: bundle.appendingPathComponent("Contents/Info.plist"))
         defer { try? FileManager.default.removeItem(at: root) }
         let zip = root.appendingPathComponent("archive.zip")
         let process = Process()
@@ -237,17 +239,69 @@ final class UpdateCheckerTests: XCTestCase {
         return try Data(contentsOf: zip)
     }
 
-    /// Downloads land in a throwaway directory, never the real ~/Downloads.
-    private func downloadChecker(archive: Data,
-                                 manifest: String,
-                                 current: String = "0.30.0") throws -> UpdateChecker {
+    private func bundleInfo(version: String, bundleID: String = "com.mousse.app") -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>CFBundleIdentifier</key><string>\(bundleID)</string>
+        <key>CFBundlePackageType</key><string>APPL</string>
+        <key>CFBundleShortVersionString</key><string>\(version)</string>
+        </dict></plist>
+        """
+    }
+
+    /// Builds a fake running app and an installed-bundle target in throwaway directories, and
+    /// returns a checker whose install/relaunch/terminate steps are stubbed.
+    private struct InstallHarness {
+        let checker: UpdateChecker
+        let downloads: URL
+        let target: URL
+        let terminateCount: Box<Int>
+        let scheduled: Box<[UpdateInstaller.Installation]>
+        let installCalls: Box<Int>
+    }
+
+    private final class Box<Value> {
+        var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    private func installHarness(archive: Data,
+                                manifest: String,
+                                current: String = "0.30.0",
+                                installShouldFail: Bool = false,
+                                relaunchShouldFail: Bool = false) throws -> InstallHarness {
         let defaults = makeDefaults()
-        let downloads = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("mousse-downloads-\(UUID())", isDirectory: true)
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("mousse-install-\(UUID())", isDirectory: true)
+        let downloads = root.appendingPathComponent("downloads", isDirectory: true)
+        let target = root.appendingPathComponent("Applications/Mousse.app", isDirectory: true)
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: downloads) }
-        return UpdateChecker(currentVersion: current, defaults: defaults,
-                             downloadsDirectory: downloads) { request in
+        try FileManager.default.createDirectory(at: target.appendingPathComponent("Contents/MacOS"),
+                                                withIntermediateDirectories: true)
+        try Data("old-binary".utf8).write(to: target.appendingPathComponent("Contents/MacOS/Mousse"))
+        try Data(bundleInfo(version: current).utf8)
+            .write(to: target.appendingPathComponent("Contents/Info.plist"))
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+
+        let terminateCount = Box(0)
+        let scheduled = Box<[UpdateInstaller.Installation]>([])
+        let installCalls = Box(0)
+        let checker = UpdateChecker(currentVersion: current, defaults: defaults,
+                                    downloadsDirectory: downloads, appBundleURL: target,
+                                    installBundle: { downloaded, destination, version in
+            installCalls.value += 1
+            if installShouldFail { throw UpdateInstaller.InstallError.targetNotWritable(destination.path) }
+            return try UpdateInstaller.install(downloadedBundle: downloaded, over: destination,
+                                               expectedVersion: version,
+                                               signatureVerifier: { _ in })
+        },
+                                    scheduleRelaunch: { installation in
+            if relaunchShouldFail { throw CocoaError(.fileWriteUnknown) }
+            scheduled.value.append(installation)
+        },
+                                    terminate: { terminateCount.value += 1 }) { request in
             let body: Data
             switch request.url?.lastPathComponent {
             case "SHA256SUMS": body = Data(manifest.utf8)
@@ -256,48 +310,122 @@ final class UpdateCheckerTests: XCTestCase {
             }
             return (body, self.httpResponse(200))
         }
+        return InstallHarness(checker: checker, downloads: downloads, target: target,
+                              terminateCount: terminateCount, scheduled: scheduled,
+                              installCalls: installCalls)
     }
 
     private func waitForDownload(_ checker: UpdateChecker) async throws -> UpdateChecker.DownloadState {
         for _ in 0..<200 {
-            if checker.downloadState != .downloading { return checker.downloadState }
+            let state = checker.downloadState
+            // `.restarting` is terminal here: the real app calls NSApp.terminate right after
+            // scheduling the relaunch, so nothing will replace this state afterwards.
+            if state != .downloading, state != .installing { return state }
             try await Task.sleep(for: .milliseconds(50))
         }
         return checker.downloadState
     }
 
-    func testDownloadVerifiesChecksumAndUnpacksBundle() async throws {
+    func testDownloadVerifiesChecksumAndInstallsAndRestarts() async throws {
         let archive = try archiveBytes()
         let name = UpdateArchitecture.current.archiveName
         let manifest = "\(ChecksumManifest.sha256(of: archive))  \(name)\n"
-        let checker = try downloadChecker(archive: archive, manifest: manifest)
-        guard case .available(let release) = await checker.check() else { return XCTFail("no release") }
-        checker.download(release)
-        let state = try await waitForDownload(checker)
+        let h = try installHarness(archive: archive, manifest: manifest)
+        guard case .available(let release) = await h.checker.check() else { return XCTFail("no release") }
+        h.checker.download(release)
+        let state = try await waitForDownload(h.checker)
+        XCTAssertEqual(state, .restarting)
+        XCTAssertEqual(h.installCalls.value, 1)
+        XCTAssertEqual(h.terminateCount.value, 1, "the old process must quit so the relaunch helper can swap")
+        XCTAssertEqual(h.scheduled.value.count, 1)
+        let installed = try XCTUnwrap(h.scheduled.value.first)
+        XCTAssertEqual(installed.targetURL, h.target)
+        XCTAssertEqual(try String(contentsOf: h.target.appendingPathComponent("Contents/MacOS/Mousse"), encoding: .utf8),
+                       "binary")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: installed.backupURL.path),
+                      "backup stays until the relaunched app is confirmed running")
+    }
+
+    func testDownloadFallsBackToSavedWhenInstallLocationIsReadOnly() async throws {
+        let archive = try archiveBytes()
+        let name = UpdateArchitecture.current.archiveName
+        let manifest = "\(ChecksumManifest.sha256(of: archive))  \(name)\n"
+        let h = try installHarness(archive: archive, manifest: manifest, installShouldFail: true)
+        guard case .available(let release) = await h.checker.check() else { return XCTFail("no release") }
+        h.checker.download(release)
+        let state = try await waitForDownload(h.checker)
         guard case .saved(let bundle) = state else { return XCTFail("expected .saved, got \(state)") }
         XCTAssertTrue(FileManager.default.fileExists(
             atPath: bundle.appendingPathComponent("Contents/MacOS/Mousse").path))
-        XCTAssertTrue(bundle.path.contains("mousse-downloads-"), bundle.path)
+        XCTAssertTrue(bundle.path.contains("mousse-install-"), bundle.path)
+        XCTAssertEqual(h.terminateCount.value, 0)
+        XCTAssertEqual(try String(contentsOf: h.target.appendingPathComponent("Contents/MacOS/Mousse"), encoding: .utf8),
+                       "old-binary")
+    }
+
+    func testDownloadRollsBackAndStaysAliveWhenRelaunchCannotBeScheduled() async throws {
+        let archive = try archiveBytes()
+        let name = UpdateArchitecture.current.archiveName
+        let manifest = "\(ChecksumManifest.sha256(of: archive))  \(name)\n"
+        let h = try installHarness(archive: archive, manifest: manifest, relaunchShouldFail: true)
+        guard case .available(let release) = await h.checker.check() else { return XCTFail("no release") }
+        h.checker.download(release)
+        let state = try await waitForDownload(h.checker)
+        guard case .failed = state else { return XCTFail("expected .failed, got \(state)") }
+        XCTAssertEqual(h.terminateCount.value, 0, "a failed relaunch must not quit the running app")
+        XCTAssertEqual(try String(contentsOf: h.target.appendingPathComponent("Contents/MacOS/Mousse"), encoding: .utf8),
+                       "old-binary")
+    }
+
+    func testDownloadFailsWithoutInstallingWhenDownloadedBundleIsInvalid() async throws {
+        let archive = try archiveBytes()
+        let name = UpdateArchitecture.current.archiveName
+        let manifest = "\(ChecksumManifest.sha256(of: archive))  \(name)\n"
+        let h = try installHarness(archive: archive, manifest: manifest)
+        // Force the installer to reject the bundle the way a bad signature would.
+        let checker = UpdateChecker(currentVersion: "0.30.0", defaults: makeDefaults(),
+                                    downloadsDirectory: h.downloads, appBundleURL: h.target,
+                                    installBundle: { _, _, _ in
+            throw UpdateInstaller.InstallError.invalidSignature("bad signature")
+        },
+                                    scheduleRelaunch: { _ in },
+                                    terminate: { h.terminateCount.value += 1 }) { request in
+            let body: Data
+            switch request.url?.lastPathComponent {
+            case "SHA256SUMS": body = Data(manifest.utf8)
+            case "Mousse-arm64.zip", "Mousse-x86_64.zip": body = archive
+            default: body = self.releaseJSON(tag: "v0.31.0")
+            }
+            return (body, self.httpResponse(200))
+        }
+        guard case .available(let release) = await checker.check() else { return XCTFail("no release") }
+        checker.download(release)
+        let state = try await waitForDownload(checker)
+        guard case .failed(let reason) = state else { return XCTFail("expected .failed, got \(state)") }
+        XCTAssertTrue(reason.contains("signature"), reason)
+        XCTAssertEqual(h.terminateCount.value, 0)
     }
 
     func testDownloadRejectsTamperedArchive() async throws {
         let archive = try archiveBytes()
         let manifest = "\(String(repeating: "0", count: 64))  \(UpdateArchitecture.current.archiveName)\n"
-        let checker = try downloadChecker(archive: archive, manifest: manifest)
-        guard case .available(let release) = await checker.check() else { return XCTFail("no release") }
-        checker.download(release)
-        let state = try await waitForDownload(checker)
+        let h = try installHarness(archive: archive, manifest: manifest)
+        guard case .available(let release) = await h.checker.check() else { return XCTFail("no release") }
+        h.checker.download(release)
+        let state = try await waitForDownload(h.checker)
         guard case .failed(let reason) = state else { return XCTFail("expected .failed, got \(state)") }
         XCTAssertTrue(reason.contains("checksum"), reason)
+        XCTAssertEqual(h.installCalls.value, 0)
+        XCTAssertEqual(h.terminateCount.value, 0)
     }
 
     func testDownloadFailsWhenManifestLacksTheArchive() async throws {
         let archive = try archiveBytes()
-        let checker = try downloadChecker(archive: archive,
-                                          manifest: "\(String(repeating: "a", count: 64))  other.zip\n")
-        guard case .available(let release) = await checker.check() else { return XCTFail("no release") }
-        checker.download(release)
-        let state = try await waitForDownload(checker)
+        let manifest = "\(String(repeating: "a", count: 64))  other.zip\n"
+        let h = try installHarness(archive: archive, manifest: manifest)
+        guard case .available(let release) = await h.checker.check() else { return XCTFail("no release") }
+        h.checker.download(release)
+        let state = try await waitForDownload(h.checker)
         guard case .failed(let reason) = state else { return XCTFail("expected .failed, got \(state)") }
         XCTAssertTrue(reason.contains("SHA256SUMS"), reason)
     }

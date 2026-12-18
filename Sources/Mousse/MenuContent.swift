@@ -94,6 +94,18 @@ struct MenuContent: View {
                     Label(Localized.text("update.downloading"), systemImage: "arrow.down.circle")
                 }
                 .disabled(true)
+            case .installing:
+                Button {
+                } label: {
+                    Label(Localized.text("update.installing"), systemImage: "shippingbox")
+                }
+                .disabled(true)
+            case .restarting:
+                Button {
+                } label: {
+                    Label(Localized.text("update.restarting"), systemImage: "arrow.clockwise.circle")
+                }
+                .disabled(true)
             case .saved:
                 Button(Localized.text("update.revealDownload")) {
                     if case .saved(let url) = updates.downloadState {

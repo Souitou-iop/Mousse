@@ -286,6 +286,8 @@
 "update.failedHint" = "No se pudo conectar con GitHub Releases.";
 "update.downloadVersion" = "Descargar %@";
 "update.downloading" = "Descargando…";
+"update.installing" = "Instalando…";
+"update.restarting" = "Reiniciando…";
 "update.revealDownload" = "Mostrar en Finder";
 "update.retryDownload" = "Reintentar descarga";
 "update.releaseNotes" = "Novedades de %@";

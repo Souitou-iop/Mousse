@@ -286,6 +286,8 @@
 "update.failedHint" = "GitHub Releases に接続できませんでした。";
 "update.downloadVersion" = "%@ をダウンロード";
 "update.downloading" = "ダウンロード中…";
+"update.installing" = "インストール中…";
+"update.restarting" = "再起動中…";
 "update.revealDownload" = "Finder で表示";
 "update.retryDownload" = "ダウンロードを再試行";
 "update.releaseNotes" = "%@ の変更点";
