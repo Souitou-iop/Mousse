@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+## [0.34.0] - 2026-12-18
+
+正式发布版本。 / Released version.
+
+### 新增 / Added
+
+- **自动安装更新并重启**：在菜单栏或设置页点击更新后，除了按架构下载并用 `SHA256SUMS` 校验、解包到 `~/Downloads/Mousse-<version>` 之外，现在会直接校验新包（bundle ID、版本号、`codesign --verify --deep --strict`），然后原子替换正在运行的 app bundle（同目录暂存 → 旧包改名备份 → 新包移入），再退出并交给独立 relaunch 脚本等待旧进程退出、重新打开新版本；新版本成功启动后删除备份，若启动失败则自动把旧包换回并重新打开，不会留下打不开的 app。若 app 所在位置不可写（只读卷/权限问题），则退回原来的方式：把已校验的包留在下载目录并在访达中显示。菜单与设置页新增「正在安装…」「正在重启…」状态。兼容 AppPorts 这类从真实路径启动的安装方式（替换的是实际运行的 bundle）。
+- **Automatic install and relaunch for updates**: clicking update in the menu bar or Settings now, after downloading per architecture, verifying `SHA256SUMS`, and unpacking to `~/Downloads/Mousse-<version>`, validates the new bundle (bundle ID, version, `codesign --verify --deep --strict`), atomically swaps it over the running app bundle (stage in the same directory → move old bundle aside as backup → move new bundle in), quits, and hands off to a detached relaunch script that waits for the old process to exit and reopens the new version. The backup is deleted once the new app is confirmed running; if it fails to start, the old bundle is restored and reopened automatically. When the app's location is not writable (read-only volume/permissions), it falls back to the previous behavior of leaving the verified bundle in Downloads and revealing it in Finder. Menu and Settings show the new "Installing…" and "Restarting…" states. Works with launcher-based installs such as AppPorts because it replaces the actual running bundle path.
+
+### 验证边界 / Verification limits
+
+- `arm64-apple-macosx14.0` 下 `swift test`：345 tests，2 skipped，0 failures（跳过的是需要环境变量的离屏渲染预览）；`x86_64-apple-macosx14.0` 下 `swift build -c release` 通过。新增 `UpdateInstallerTests`（7 项：替换与备份、bundle ID/版本/签名校验、回滚、缺失包）与更新后的下载流程测试（14 项，覆盖安装成功、不可写回退下载、relaunch 调度失败回滚、校验和/清单失败、签名失败不安装）。relaunch 脚本用两个临时 .app 做了真实 `open -n` 冒烟：新版本启动后清理备份、新版本启动失败时恢复旧包。未验证项：真实发布版本之间的在线自动替换+重启全流程（需要等 0.34.0 之后的下一版才能真机走一遍），以及 AppPorts stub 启动路径下的手动升级体验。
+- **Verified**: `swift test` at `arm64-apple-macosx14.0` passes (345 tests, 2 skipped — env-gated offscreen render previews), and `swift build -c release` compiles for `x86_64-apple-macosx14.0`. New `UpdateInstallerTests` (7 cases: swap + backup, bundle ID/version/signature validation, rollback, missing bundle) and the updated download-flow tests (14 cases covering successful install, non-writable fallback to Downloads, rollback when relaunch cannot be scheduled, checksum/manifest failures, and signature failure not installing). The relaunch script was smoke-tested with two temporary `.app`s and a real `open -n`: backup cleanup after the new version starts, and restore of the old bundle when the new one fails to launch. Not verified: a full live auto-replace + relaunch between real published releases (needs a release after 0.34.0 to exercise end to end), and the manual upgrade experience behind the AppPorts stub launch path.
+
 ## [0.33.0] - 2026-12-18
 
 正式发布版本。 / Released version.
@@ -89,6 +103,7 @@
 - 编译与测试通过不等于 macOS 14 / 15 实机验收：指针接管的 IOHID SPI、事件 tap 与跟手滑动合成在 Sonoma / Sequoia 真机上的表现仍需独立验证。
 - **Verification limits**: a green build and test suite do not establish macOS 14 / 15 acceptance — the pointer-takeover IOHID SPI, event taps and follow-finger swipe synthesis still need real-device validation on Sonoma / Sequoia.
 
+[0.34.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.34.0
 [0.33.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.33.0
 [0.32.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.32.0
 [0.31.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.31.0
