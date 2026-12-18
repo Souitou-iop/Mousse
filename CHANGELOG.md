@@ -17,6 +17,11 @@
 - **Fallback without Screen Recording**: reading another app's window geometry requires Screen Recording, which Mousse deliberately never asks for. The card therefore tries to attach to the Settings window and, if that stays unreadable for ~3 seconds, settles at a fixed bottom-centre position — so it is visible under every authorization state.
 - **One menu entry**: the two separate "grant Accessibility / grant Input Monitoring" rows became "Finish Setting Up Permissions…" (or "Permissions…" once granted).
 
+### 修复 / Fixed
+
+- **唤醒或显示器参数变化时崩溃退出（菜单栏图标无故消失）**：主线程的唤醒恢复流程（`performWakeRecovery` → `requestInputCancel`）会对键盘捕获事件 tap 调用 `CGEvent.tapEnable`，而事件 tap 线程正在重建/销毁同一批 `CFMachPort`，两者并发访问已释放端口，崩溃在 `SLEventTapEnable`（两份崩溃报告栈一致：`Mousse-2026-12-16-212359.ips`、`Mousse-2026-12-17-201758.ips`）。现在所有 `tapEnable`/`tapIsEnabled` 都经 `TapPortGate` 收敛到事件 tap 线程执行，主线程只记录期望状态；tap 线程销毁端口前先取消发布，任何排队请求都不会再触碰已释放端口。同时把只在 tap 线程使用的 `PointerFreeze.reset()` 移回 tap 线程，并修复键盘捕获关闭/取消、`reEnableTap` 看门狗里的同类跨线程调用。
+- **Crash on wake or display reconfiguration (menu-bar icon disappearing on its own)**: the main-thread wake recovery (`performWakeRecovery` → `requestInputCancel`) called `CGEvent.tapEnable` on the keyboard capture tap while the event-tap thread was tearing down and freeing the same `CFMachPort`s, crashing inside `SLEventTapEnable` (both crash reports share the identical stack: `Mousse-2026-12-16-212359.ips`, `Mousse-2026-12-17-201758.ips`). Every `tapEnable`/`tapIsEnabled` now goes through `TapPortGate` and executes on the event-tap thread; main-thread callers only record desired state, and the tap thread unpublishes its ports before invalidating them so queued requests can never touch a freed port. The tap-thread-only `PointerFreeze.reset()` also moved back onto the tap thread, and the same cross-thread pattern in keyboard capture enable/disable and the `reEnableTap` watchdog is fixed.
+
 ## [0.32.0] - 2026-11-23
 
 正式发布版本。 / Released version.

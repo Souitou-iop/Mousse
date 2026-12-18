@@ -41,12 +41,33 @@ final class EventTapEngine {
     private enum CaptureKind { case none, mouse, keyboard }
 
     static let shared = EventTapEngine()
-    private init() {}
+    private init() {
+        let gate = TapPortGate<CFMachPort>(
+            isEnabled: { CGEvent.tapIsEnabled(tap: $0) },
+            setEnabled: { CGEvent.tapEnable(tap: $0, enable: $1) },
+            scheduleOnTapThread: { _ in false })
+        tapGate = gate
+        gate.scheduleOnTapThread = { [weak self] work in
+            guard let self else { return false }
+            self.lock.lock()
+            guard self.tapThreadRunning, let runLoop = self.eventTapRunLoop else {
+                self.lock.unlock()
+                return false
+            }
+            // Retain across the enqueue: the tap thread may exit and free its run loop the
+            // instant we drop `lock`, and a freed CFRunLoop must never be touched.
+            let retained = Unmanaged.passRetained(runLoop)
+            self.lock.unlock()
+            let loop = retained.takeUnretainedValue()
+            CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { work() }
+            CFRunLoopWakeUp(loop)
+            retained.release()
+            return true
+        }
+    }
 
     /// Published by the tap thread once `tapCreate` succeeds, read by the main thread (watchdog,
     /// wake notifications) — so it lives under `lock` like the rest of the shared state.
-    private var tap: CFMachPort?
-    private var keyboardCaptureTap: CFMachPort?
     private var thread: Thread?
     private var watchdog: Timer?
     private var hidManager: IOHIDManager?
@@ -56,6 +77,11 @@ final class EventTapEngine {
     private var nextTapCreationAttemptAt = Date.distantPast
     private var lastPermissionGateState: Bool?
     private var wakeDebounceWorkItem: DispatchWorkItem?
+
+    /// Sole gateway for `CGEvent.tapEnable` / `tapIsEnabled` on the tap ports. Every port
+    /// operation is executed on the event-tap thread; main-thread callers only record desired
+    /// state, so a wake/display change can never race the tap thread's teardown inside SkyLight.
+    private let tapGate: TapPortGate<CFMachPort>
 
     // Snapshot read by the tap callback thread; guarded by `lock`.
     private let lock = OSAllocatedUnfairLock()
@@ -173,6 +199,8 @@ final class EventTapEngine {
     private let buttonTriggers = ButtonTriggerRecognizer()
     private var buttonTriggerTimer: CFRunLoopTimer?
     private var eventTapRunLoop: CFRunLoop?
+    /// True only while the tap thread is inside CFRunLoopRun and may receive queued work.
+    private var tapThreadRunning = false
     private let cursorApp = CursorAppResolver() // tap-thread only, like the animator
     private let screenSpans = ScreenSpanResolver() // tap-thread only; flushed with `cursorApp`
 
@@ -264,15 +292,15 @@ final class EventTapEngine {
     private func requestInputCancel() {
         let mouseCancellation: ((CaptureOutcome<Int>) -> Void)?
         let keyboardCancellation: ((CaptureOutcome<KeyboardCaptureResult>) -> Void)?
-        PointerFreeze.shared.reset()
         lock.lock()
         pendingDragCancel = true
         pendingAutoScrollCancel = true
         pendingTriggerCancel = true
         (mouseCancellation, keyboardCancellation) = cancelCaptureLocked()
-        let keyboardTap = keyboardCaptureTap
         lock.unlock()
-        if let keyboardTap { CGEvent.tapEnable(tap: keyboardTap, enable: false) }
+        tapGate.setKeyboardDesiredEnabled(false)
+        // PointerFreeze is tap-thread-only; reset it there instead of touching its tap from here.
+        _ = tapGate.scheduleOnTapThread { PointerFreeze.shared.reset() }
         if let mouseCancellation { DispatchQueue.main.async { mouseCancellation(.cancelled) } }
         if let keyboardCancellation { DispatchQueue.main.async { keyboardCancellation(.cancelled) } }
         wakeTriggerTimer(at: CACurrentMediaTime())
@@ -358,24 +386,24 @@ final class EventTapEngine {
     }
 
     /// Re-enable the tap if macOS disabled it (e.g. across sleep/wake). Safe to call from any thread
-    /// and idempotent — tapEnable on an already-enabled tap is a no-op.
+    /// and idempotent — the port check and tapEnable both run on the tap thread.
     @objc func reEnableTap() {
         lock.lock()
-        let tap = self.tap
         let rebuildPending = tapRebuildPending
         lock.unlock()
         guard !rebuildPending else { return }
-        guard let tap else {
-            if AccessibilityPermission.isTrusted { startTapThreadIfNeeded() }
-            return
-        }
-        if !CGEvent.tapIsEnabled(tap: tap) {
-            CGEvent.tapEnable(tap: tap, enable: true)
-            if CGEvent.tapIsEnabled(tap: tap) {
-                recordEventTapRecovery()
+        tapGate.requestReEnableCheck { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .noTap:
+                if AccessibilityPermission.isTrusted { self.startTapThreadIfNeeded() }
+            case .alreadyEnabled:
+                break
+            case .recovered:
+                self.recordEventTapRecovery()
                 Self.logger.notice("Event tap was disabled and has been re-enabled")
-            } else {
-                requestEventTapRebuild(reason: "tapEnable did not restore the tap")
+            case .failed:
+                self.requestEventTapRebuild(reason: "tapEnable did not restore the tap")
             }
         }
     }
@@ -416,7 +444,6 @@ final class EventTapEngine {
                              pointerBundleID: String? = nil,
                              now: Date = Date()) -> EngineDiagnosticsSnapshot {
         lock.lock()
-        let tap = self.tap
         let engineEnabled = enabled
         let recoveryCount = eventTapRecoveryCount
         let lastRecoveryAt = lastEventTapRecoveryAt
@@ -428,11 +455,12 @@ final class EventTapEngine {
         let unusualLedger = unusualHardwareLedger
         let wheelCount = wheelEventCount
         lock.unlock()
+        let tapState = tapGate.snapshot()
 
         let health = EventTapHealth.resolve(
             accessibilityTrusted: accessibilityTrusted,
-            hasTap: tap != nil,
-            tapEnabled: tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false,
+            hasTap: tapState.hasMain,
+            tapEnabled: tapState.mainEnabled,
             rebuildPending: rebuildPending,
             creationFailed: creationFailed,
             lastRecoveryAt: lastRecoveryAt,
@@ -484,11 +512,9 @@ final class EventTapEngine {
         guard AccessibilityPermission.isTrusted else { return .accessibilityRequired }
         var oldMouseCompletion: ((CaptureOutcome<Int>) -> Void)?
         var oldKeyboardCompletion: ((CaptureOutcome<KeyboardCaptureResult>) -> Void)?
+        let tapState = tapGate.snapshot()
+        guard tapState.hasMain, tapState.mainEnabled else { return .eventTapInitializing }
         lock.lock()
-        guard let tap, CGEvent.tapIsEnabled(tap: tap) else {
-            lock.unlock()
-            return .eventTapInitializing
-        }
         oldMouseCompletion = captureCompletion
         oldKeyboardCompletion = keyboardCaptureCompletion
         captureKind = .mouse
@@ -499,9 +525,8 @@ final class EventTapEngine {
         pendingTriggerCancel = true
         captureDeadline = CACurrentMediaTime() + EventTapEngine.captureMaxDuration
         let deadline = captureDeadline
-        let keyboardTap = keyboardCaptureTap
         lock.unlock()
-        if let keyboardTap { CGEvent.tapEnable(tap: keyboardTap, enable: false) }
+        tapGate.setKeyboardDesiredEnabled(false)
         if let oldMouseCompletion { DispatchQueue.main.async { oldMouseCompletion(.cancelled) } }
         if let oldKeyboardCompletion { DispatchQueue.main.async { oldKeyboardCompletion(.cancelled) } }
         NSLog("Mousse: mouse capture started")
@@ -512,12 +537,10 @@ final class EventTapEngine {
     func cancelCapture() {
         let mouseCompletion: ((CaptureOutcome<Int>) -> Void)?
         let keyboardCompletion: ((CaptureOutcome<KeyboardCaptureResult>) -> Void)?
-        let keyboardTap: CFMachPort?
         lock.lock()
         (mouseCompletion, keyboardCompletion) = cancelCaptureLocked()
-        keyboardTap = keyboardCaptureTap
         lock.unlock()
-        if let keyboardTap { CGEvent.tapEnable(tap: keyboardTap, enable: false) }
+        tapGate.setKeyboardDesiredEnabled(false)
         if let mouseCompletion { DispatchQueue.main.async { mouseCompletion(.cancelled) } }
         if let keyboardCompletion { DispatchQueue.main.async { keyboardCompletion(.cancelled) } }
         if mouseCompletion != nil || keyboardCompletion != nil { NSLog("Mousse: capture cancelled") }
@@ -530,11 +553,9 @@ final class EventTapEngine {
         guard AccessibilityPermission.isTrusted else { return .accessibilityRequired }
         var oldMouseCompletion: ((CaptureOutcome<Int>) -> Void)?
         var oldKeyboardCompletion: ((CaptureOutcome<KeyboardCaptureResult>) -> Void)?
+        let tapState = tapGate.snapshot()
+        guard tapState.hasMain, tapState.hasKeyboard else { return .eventTapInitializing }
         lock.lock()
-        guard tap != nil, let keyboardTap = keyboardCaptureTap else {
-            lock.unlock()
-            return .eventTapInitializing
-        }
         oldMouseCompletion = captureCompletion
         oldKeyboardCompletion = keyboardCaptureCompletion
         captureKind = .keyboard
@@ -545,7 +566,7 @@ final class EventTapEngine {
         lock.unlock()
         if let oldMouseCompletion { DispatchQueue.main.async { oldMouseCompletion(.cancelled) } }
         if let oldKeyboardCompletion { DispatchQueue.main.async { oldKeyboardCompletion(.cancelled) } }
-        CGEvent.tapEnable(tap: keyboardTap, enable: true)
+        tapGate.setKeyboardDesiredEnabled(true)
         NSLog("Mousse: keyboard capture started")
         wakeTriggerTimer(at: deadline)
         return .started
@@ -631,8 +652,8 @@ final class EventTapEngine {
         buttonMappings = CompiledButtonMappings(config.mappings)
         buttonMappingExcludedBundleIDs = Set(config.buttonMappingExcludedBundleIDs)
         (captureCancellation, keyboardCaptureCancellation) = cancelCaptureLocked()
-        let keyboardTap = keyboardCaptureTap
         lock.unlock()
+        tapGate.setKeyboardDesiredEnabled(false)
         if cancelWheel {
             scrollAnimator.endGestureNow()
             magnifier.endWheelZoomNow()
@@ -644,7 +665,6 @@ final class EventTapEngine {
                 AutoScrollHUDController.shared.hide(generation: hudGeneration)
             }
         }
-        if let keyboardTap { CGEvent.tapEnable(tap: keyboardTap, enable: false) }
         if let captureCancellation { DispatchQueue.main.async { captureCancellation(.cancelled) } }
         if let keyboardCaptureCancellation { DispatchQueue.main.async { keyboardCaptureCancellation(.cancelled) } }
         wakeTriggerTimer(at: CACurrentMediaTime())
@@ -743,17 +763,22 @@ final class EventTapEngine {
         CFRunLoopAddTimer(runLoop, edgeScrollTimer, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         lock.lock()
-        self.tap = tap
-        self.keyboardCaptureTap = keyboardTap
         buttonTriggerTimer = triggerTimer
         eventTapRunLoop = runLoop
+        tapThreadRunning = true
         tapCreationFailed = false
         nextTapCreationAttemptAt = .distantPast
         lock.unlock()
+        tapGate.publish(main: tap, keyboard: keyboardTap)
         PointerFreeze.shared.install(on: runLoop)
         CFRunLoopRun()
+        lock.lock()
+        tapThreadRunning = false
+        lock.unlock()
 
-        // Clean up the event tap and sources explicitly so WindowServer does not leave orphaned hooks
+        // Clean up the event tap and sources explicitly so WindowServer does not leave orphaned hooks.
+        // Unpublish first so no queued main-thread request can touch a port that is about to be freed.
+        tapGate.unpublish()
         PointerFreeze.shared.uninstall(from: runLoop)
         CFRunLoopRemoveTimer(runLoop, triggerTimer, .commonModes)
         CFRunLoopRemoveTimer(runLoop, edgeScrollTimer, .commonModes)
@@ -771,8 +796,6 @@ final class EventTapEngine {
         lock.lock()
         let shouldRestart = tapRebuildPending
         if thread === Thread.current {
-            self.tap = nil
-            keyboardCaptureTap = nil
             buttonTriggerTimer = nil
             eventTapRunLoop = nil
             thread = nil
@@ -899,7 +922,7 @@ final class EventTapEngine {
         pendingTriggerCancel = false
         var captureCallback: ((CaptureOutcome<Int>) -> Void)?
         var keyboardCaptureCallback: ((CaptureOutcome<KeyboardCaptureResult>) -> Void)?
-        var keyboardTapToDisable: CFMachPort?
+        var disableKeyboardTap = false
         if captureKind == .mouse {
             if now >= captureDeadline {
                 captureCallback = cancelCaptureLocked().0
@@ -908,10 +931,10 @@ final class EventTapEngine {
             keyboardCaptureCallback = keyboardCaptureCompletion
             keyboardCaptureCompletion = nil
             captureKind = .none
-            keyboardTapToDisable = keyboardCaptureTap
+            disableKeyboardTap = true
         }
         lock.unlock()
-        if let keyboardTapToDisable { CGEvent.tapEnable(tap: keyboardTapToDisable, enable: false) }
+        if disableKeyboardTap { tapGate.setKeyboardEnabledNow(false) }
         if let captureCallback {
             DispatchQueue.main.async { captureCallback(.timedOut) }
             NSLog("Mousse: mouse capture timed out")
@@ -991,10 +1014,8 @@ final class EventTapEngine {
     fileprivate func handle(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         // macOS disables a slow/stalled tap — re-enable it (the classic event-tap gotcha).
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            lock.lock(); let tap = self.tap; lock.unlock()
-            if let tap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-                if CGEvent.tapIsEnabled(tap: tap) {
+            if let reEnabled = tapGate.reEnableMainNow() {
+                if reEnabled {
                     recordEventTapRecovery()
                 } else {
                     requestEventTapRebuild(reason: "system-disabled tap could not be re-enabled")
@@ -1646,9 +1667,8 @@ final class EventTapEngine {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             lock.lock()
             let shouldEnable = captureKind == .keyboard
-            let tap = keyboardCaptureTap
             lock.unlock()
-            if shouldEnable, let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            tapGate.reEnableKeyboardNow(desired: shouldEnable)
             return Unmanaged.passUnretained(event)
         }
 
@@ -1671,9 +1691,8 @@ final class EventTapEngine {
                     shift: flags.contains(.maskShift))
             }
         }
-        let keyboardTap = keyboardCaptureTap
         lock.unlock()
-        if let keyboardTap { CGEvent.tapEnable(tap: keyboardTap, enable: false) }
+        tapGate.setKeyboardEnabledNow(false)
         if let completion {
             let outcome: CaptureOutcome<KeyboardCaptureResult> = result.map(CaptureOutcome.captured)
                 ?? .cancelled
