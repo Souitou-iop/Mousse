@@ -18,7 +18,7 @@ SWIFT="/usr/bin/swift"
 APP_NAME="Mousse"
 BUNDLE_ID="com.mousse.app"
 DISPLAY_NAME="Mousse"
-VERSION="0.32.0"
+VERSION="0.33.0"
 MIN_MACOS="14.0"
 # `MOUSSE_DEV=1` builds a separate "Mousse Dev" app: its own bundle ID, display name and
 # Application Support directory, so it never shares TCC grants or settings with an installed

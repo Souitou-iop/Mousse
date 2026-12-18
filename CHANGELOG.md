@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+## [0.33.0] - 2026-12-18
+
+正式发布版本。 / Released version.
+
 ### 新增 / Added
 
 - **权限引导页（首次启动 + 菜单栏「权限…」）**：不再零散地弹两个系统提示，而是一页列出辅助功能与输入监控两项必需权限，每项带用途说明、实时状态和「打开设置」；顶部只有一个主按钮，永远指向当前最该做的那一步（缺哪项就打开哪项，全绿后变成「开始使用 Mousse」）。参考 [dogsc](https://github.com/laogou717/dogsc) 的权限流程，但按本项目的两项 TCC 权限重写。
@@ -21,6 +25,12 @@
 
 - **唤醒或显示器参数变化时崩溃退出（菜单栏图标无故消失）**：主线程的唤醒恢复流程（`performWakeRecovery` → `requestInputCancel`）会对键盘捕获事件 tap 调用 `CGEvent.tapEnable`，而事件 tap 线程正在重建/销毁同一批 `CFMachPort`，两者并发访问已释放端口，崩溃在 `SLEventTapEnable`（两份崩溃报告栈一致：`Mousse-2026-12-16-212359.ips`、`Mousse-2026-12-17-201758.ips`）。现在所有 `tapEnable`/`tapIsEnabled` 都经 `TapPortGate` 收敛到事件 tap 线程执行，主线程只记录期望状态；tap 线程销毁端口前先取消发布，任何排队请求都不会再触碰已释放端口。同时把只在 tap 线程使用的 `PointerFreeze.reset()` 移回 tap 线程，并修复键盘捕获关闭/取消、`reEnableTap` 看门狗里的同类跨线程调用。
 - **Crash on wake or display reconfiguration (menu-bar icon disappearing on its own)**: the main-thread wake recovery (`performWakeRecovery` → `requestInputCancel`) called `CGEvent.tapEnable` on the keyboard capture tap while the event-tap thread was tearing down and freeing the same `CFMachPort`s, crashing inside `SLEventTapEnable` (both crash reports share the identical stack: `Mousse-2026-12-16-212359.ips`, `Mousse-2026-12-17-201758.ips`). Every `tapEnable`/`tapIsEnabled` now goes through `TapPortGate` and executes on the event-tap thread; main-thread callers only record desired state, and the tap thread unpublishes its ports before invalidating them so queued requests can never touch a freed port. The tap-thread-only `PointerFreeze.reset()` also moved back onto the tap thread, and the same cross-thread pattern in keyboard capture enable/disable and the `reEnableTap` watchdog is fixed.
+
+
+### 验证边界 / Verification limits
+
+- `arm64-apple-macosx14.0` 下 `swift test`：335 tests，2 skipped，0 failures（跳过的是需要环境变量的离屏渲染预览）；`x86_64-apple-macosx14.0` 下 `swift build -c release` 通过。崩溃修复由 12 个 `TapPortGateTests` 覆盖（主线程请求不直接触碰端口、并发请求不会触及未发布端口、回调内即时开关等）；真机唤醒/外接屏插拔下的长期稳定性未在本轮重复验证，需在升级后观察。
+- **Verified**: `swift test` at `arm64-apple-macosx14.0` passes (335 tests, 2 skipped — env-gated offscreen render previews), and `swift build -c release` compiles for `x86_64-apple-macosx14.0`. The crash fix is covered by 12 `TapPortGateTests` (main-thread requests never touch the port inline, concurrent requests never reach an unpublished port, callback-path toggles). Real-device stability across repeated wake and external-display reconfiguration was not re-run this round and should be observed after upgrading.
 
 ## [0.32.0] - 2026-11-23
 
@@ -79,6 +89,7 @@
 - 编译与测试通过不等于 macOS 14 / 15 实机验收：指针接管的 IOHID SPI、事件 tap 与跟手滑动合成在 Sonoma / Sequoia 真机上的表现仍需独立验证。
 - **Verification limits**: a green build and test suite do not establish macOS 14 / 15 acceptance — the pointer-takeover IOHID SPI, event taps and follow-finger swipe synthesis still need real-device validation on Sonoma / Sequoia.
 
+[0.33.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.33.0
 [0.32.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.32.0
 [0.31.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.31.0
 [0.30.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.30.0
