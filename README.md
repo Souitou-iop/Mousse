@@ -93,7 +93,7 @@ These are source-level changes with automated regression coverage, **not proof o
 ### Requirements
 - Apple silicon (`arm64`) or Intel (`x86_64`) Mac.
 - macOS 14.0 or later.
-- **Accessibility Permission** (System Settings → Privacy & Security → Accessibility).
+- **Accessibility and Input Monitoring permissions** (System Settings → Privacy & Security). The first launch opens a permission page that walks through both; once granted, reopen it any time from the menu bar's "Permissions…".
 
 Releases ship one archive per architecture — `Mousse-<version>-arm64.zip` and `Mousse-<version>-x86_64.zip`. Check which one you need under the Apple menu → **About This Mac** (Chip / Processor); the wrong slice refuses to launch.
 
@@ -107,7 +107,7 @@ Releases ship one archive per architecture — `Mousse-<version>-arm64.zip` and 
    ```sh
    xattr -dr com.apple.quarantine /Applications/Mousse.app
    ```
-4. Launch `Mousse.app` and grant Accessibility permission when prompted.
+4. Launch `Mousse.app`: the first run opens a permission page listing Accessibility and Input Monitoring. "Open Settings" jumps to the right pane; if Mousse is missing from the list, drag the app icon from the page onto it, then switch it on. Returning to Mousse refreshes the rows automatically — continue once both are green.
 
 ### Option 2: Build from Source
 Requires Xcode Swift toolchain:

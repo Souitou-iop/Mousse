@@ -4,6 +4,19 @@
 
 ## Unreleased
 
+### 新增 / Added
+
+- **权限引导页（首次启动 + 菜单栏「权限…」）**：不再零散地弹两个系统提示，而是一页列出辅助功能与输入监控两项必需权限，每项带用途说明、实时状态和「打开设置」；顶部只有一个主按钮，永远指向当前最该做的那一步（缺哪项就打开哪项，全绿后变成「开始使用 Mousse」）。参考 [dogsc](https://github.com/laogou717/dogsc) 的权限流程，但按本项目的两项 TCC 权限重写。
+- **返回自动检查**：进入系统设置期间页面持续轮询，回到 Mousse 时立刻重新读取一次，两项都通过才允许继续；缺一项不会误判为完成。
+- **拖拽浮窗**：macOS 只通过真实拖拽把 app 加入隐私列表，所以点「打开设置」后会在系统设置窗口下方浮出一张深色卡片——「找不到 Mousse？」+ 可拖拽的应用图标 + 该拖入哪个列表的说明。卡片以 0.3 秒从窗口边缘滑出并淡入，图标悬停会描边、并轻轻向列表方向点一下作为拖拽提示；系统设置窗口移动时卡片跟随，拖放被接受后立即收起并把焦点交还系统设置，避免管理员密码输入框被遮挡。
+- **无屏幕录制权限时的降级**：读取其他应用窗口位置需要屏幕录制权限，而 Mousse 刻意不申请它。因此浮窗先尝试贴住系统设置窗口，约 3 秒内读不到就退到底部居中的固定位置，保证在任何授权状态下都能看到这张卡片。
+- **菜单栏合并入口**：原来的两条「授予辅助功能 / 授予输入监控」提示合并为一条「完成权限设置…」，已授权时显示「权限…」，可随时复查。
+- **Guided permission setup (first launch + menu-bar "Permissions…")**: instead of firing two bare system prompts, one page lists the two required grants (Accessibility, Input Monitoring) with purpose text, live status and "Open Settings". A single primary button always points at the next required step, and turns into "Start Using Mousse" once both are green. Modelled on [dogsc](https://github.com/laogou717/dogsc)'s permission flow but rewritten for this app's two TCC grants.
+- **Return-and-recheck**: the page keeps polling while System Settings is in front and re-reads once on return; both grants must pass before it reports ready, so a half-granted pair never looks complete.
+- **Drag helper card**: macOS only adds an app to a privacy list through a real drag, so "Open Settings" now floats a dark card below the System Settings window — "Can't find Mousse?", the draggable app icon, and which list to drop it on. It slides out of the window edge and fades in over 0.3s, the icon outlines on hover and nudges once toward the list as a drag affordance, it follows the window as it moves, and it steps aside on an accepted drop, handing activation back to System Settings so an admin password sheet is not blocked.
+- **Fallback without Screen Recording**: reading another app's window geometry requires Screen Recording, which Mousse deliberately never asks for. The card therefore tries to attach to the Settings window and, if that stays unreadable for ~3 seconds, settles at a fixed bottom-centre position — so it is visible under every authorization state.
+- **One menu entry**: the two separate "grant Accessibility / grant Input Monitoring" rows became "Finish Setting Up Permissions…" (or "Permissions…" once granted).
+
 ## [0.32.0] - 2026-11-23
 
 正式发布版本。 / Released version.

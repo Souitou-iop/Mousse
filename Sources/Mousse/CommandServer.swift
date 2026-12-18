@@ -25,7 +25,7 @@ final class CommandServer {
     /// without touching the main-actor world.
     static func defaultPath() -> String {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support.appendingPathComponent("Mousse", isDirectory: true)
+        return support.appendingPathComponent(AppIdentity.dataDirectoryName, isDirectory: true)
             .appendingPathComponent("mousse.sock").path
     }
 

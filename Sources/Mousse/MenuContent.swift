@@ -45,15 +45,17 @@ struct MenuContent: View {
 
         Divider()
 
-        if !AccessibilityPermission.isTrusted {
-            Button(Localized.text("menu.grantAccessibility")) { AccessibilityPermission.openSettings() }
+        // One entry for both grants: the page walks them in order, keeps watching while System
+        // Settings is in front, and offers the drag helper. Two bare "grant" rows made the user
+        // guess which pane to open and in what order.
+        if !MoussePermissionGate.isGranted {
+            Button(Localized.text("menu.grantPermissions")) {
+                AppDelegate.shared?.showPermissionGuide()
+            }
             Divider()
-        }
-
-        if !InputMonitoringPermission.isTrusted {
-            Button(Localized.text("menu.grantInputMonitoring")) {
-                _ = InputMonitoringPermission.request()
-                InputMonitoringPermission.openSettings()
+        } else {
+            Button(Localized.text("menu.permissions")) {
+                AppDelegate.shared?.showPermissionGuide()
             }
             Divider()
         }

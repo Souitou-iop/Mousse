@@ -213,6 +213,23 @@
 "common.cancel" = "取消";
 "common.ok" = "好";
 "common.delete" = "删除";
+"common.close" = "关闭";
+
+"menu.grantPermissions" = "⚠️ 完成权限设置…";
+"menu.permissions" = "权限…";
+"permissionGuide.title" = "完成 Mousse 的权限设置";
+"permissionGuide.subtitle" = "Mousse 需要两项系统权限才能接管滚动。";
+"permissionGuide.accessibilityPurpose" = "允许 Mousse 读取并调整鼠标事件";
+"permissionGuide.inputMonitoringPurpose" = "允许 Mousse 识别事件来自哪只鼠标";
+"permissionGuide.openSettings" = "打开设置";
+"permissionGuide.openSettingsFor" = "打开“%@”设置";
+"permissionGuide.enter" = "开始使用 Mousse";
+"permissionGuide.autoCheck" = "返回后自动检查";
+"permissionGuide.dragHint" = "列表里没有 Mousse 时可拖入图标";
+"permissionGuide.dragTitle" = "找不到 %@？";
+"permissionGuide.dragInstruction" = "把图标拖到系统设置里的“%@”列表，再打开开关。";
+"permissionGuide.dragIconLabel" = "Mousse 应用图标";
+"permissionGuide.dragIconHelp" = "拖入系统设置的隐私列表";
 "action.spaceLeft" = "向左移动一个 Space";
 "action.spaceRight" = "向右移动一个 Space";
 "action.missionControl" = "调度中心";

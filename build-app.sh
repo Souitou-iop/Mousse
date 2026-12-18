@@ -17,8 +17,20 @@ SWIFT="/usr/bin/swift"
 
 APP_NAME="Mousse"
 BUNDLE_ID="com.mousse.app"
+DISPLAY_NAME="Mousse"
 VERSION="0.32.0"
 MIN_MACOS="14.0"
+# `MOUSSE_DEV=1` builds a separate "Mousse Dev" app: its own bundle ID, display name and
+# Application Support directory, so it never shares TCC grants or settings with an installed
+# Mousse. macOS treats it as a brand-new app — useful for exercising the first-run permission page
+# on a Mac where the real app is already authorized. Dev bundles also skip the release staging
+# names so they cannot be mistaken for a release archive.
+if [ "${MOUSSE_DEV:-0}" = "1" ]; then
+    BUNDLE_ID="com.mousse.app.dev"
+    DISPLAY_NAME="Mousse Dev"
+    BUNDLE_SUFFIX="-dev"
+fi
+BUNDLE_SUFFIX="${BUNDLE_SUFFIX:-}"
 # "<arch>:<triple>" — one staged bundle and one archive per entry, so Apple silicon and Intel
 # users each get a package that matches their hardware.
 ARCHES=("arm64:arm64-apple-macosx${MIN_MACOS}" "x86_64:x86_64-apple-macosx${MIN_MACOS}")
@@ -41,7 +53,7 @@ sign_bundle() {
 for entry in "${ARCHES[@]}"; do
     ARCH="${entry%%:*}"
     TRIPLE="${entry#*:}"
-    OUT="build/${APP_NAME}-${ARCH}.app"
+    OUT="build/${APP_NAME}${BUNDLE_SUFFIX}-${ARCH}.app"
 
     echo "==> swift build -c release (${ARCH})"
     "$SWIFT" build -c release --sdk "$SDK_PATH" --triple "$TRIPLE"
@@ -61,7 +73,7 @@ for entry in "${ARCHES[@]}"; do
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>${APP_NAME}</string>
-    <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
+    <key>CFBundleDisplayName</key><string>${DISPLAY_NAME}</string>
     <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
     <key>CFBundleExecutable</key><string>${APP_NAME}</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>

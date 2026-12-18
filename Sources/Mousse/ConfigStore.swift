@@ -56,7 +56,7 @@ final class ConfigStore: ObservableObject {
         let support = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let dir = configURL?.deletingLastPathComponent()
-            ?? support.appendingPathComponent("Mousse", isDirectory: true)
+            ?? support.appendingPathComponent(AppIdentity.dataDirectoryName, isDirectory: true)
         var initialIssue: ConfigPersistenceIssue?
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

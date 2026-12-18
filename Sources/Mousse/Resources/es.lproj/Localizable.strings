@@ -213,6 +213,23 @@
 "common.cancel" = "Cancelar";
 "common.ok" = "OK";
 "common.delete" = "Eliminar";
+"common.close" = "Cerrar";
+
+"menu.grantPermissions" = "⚠️ Terminar la configuración de permisos…";
+"menu.permissions" = "Permisos…";
+"permissionGuide.title" = "Termina de configurar Mousse";
+"permissionGuide.subtitle" = "Mousse necesita dos permisos del sistema para gestionar el desplazamiento.";
+"permissionGuide.accessibilityPurpose" = "Permite leer y ajustar los eventos del ratón";
+"permissionGuide.inputMonitoringPurpose" = "Permite saber qué ratón envió un evento";
+"permissionGuide.openSettings" = "Abrir Ajustes";
+"permissionGuide.openSettingsFor" = "Abrir Ajustes de %@";
+"permissionGuide.enter" = "Empezar a usar Mousse";
+"permissionGuide.autoCheck" = "Se comprueba al volver";
+"permissionGuide.dragHint" = "Si Mousse no aparece, arrastra el icono a la lista";
+"permissionGuide.dragTitle" = "¿No encuentras %@?";
+"permissionGuide.dragInstruction" = "Suelta el icono en la lista «%@» de Ajustes del Sistema y actívalo.";
+"permissionGuide.dragIconLabel" = "Icono de la aplicación Mousse";
+"permissionGuide.dragIconHelp" = "Arrastra a la lista de privacidad de Ajustes del Sistema";
 "action.spaceLeft" = "Mover a Space izquierdo";
 "action.spaceRight" = "Mover a Space derecho";
 "action.missionControl" = "Mission Control";

@@ -34,7 +34,12 @@ struct MousseApp: App {
 /// the Settings window is open — so the window behaves like a normal app window (minimize to Dock,
 /// reopen from the Dock icon) without a permanently visible Dock presence. Also ensures
 /// Accessibility and brings up the event-tap engine.
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+
+    /// The single app delegate, so views can reach app-level presentation (permission page) without
+    /// threading a binding through every scene.
+    static private(set) weak var shared: AppDelegate?
 
     /// Held for the app's lifetime: exempts the process from App Nap and timer coalescing. A napped
     /// (windowless, "idle-looking") agent gets its run-loop timers coalesced to ~1 s, so after an
@@ -43,7 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the right class for real-time input synthesis; allowing idle system sleep means this never
     /// keeps the Mac awake.
     private var noNapActivity: NSObjectProtocol?
+    /// Owns the permission page; created lazily so a fully authorized launch never pays for a
+    /// window it will not show.
+    private var permissionGuide: PermissionGuideWindowController?
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
         // MenuBarExtra apps have no document windows. Keep the process alive while Control Center
         // reconnects a status-item scene, including after stale status-item cache recovery.
         ProcessInfo.processInfo.automaticTerminationSupportEnabled = true
@@ -53,11 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
             reason: "Real-time mouse input processing")
 
-        if !AccessibilityPermission.isTrusted {
-            AccessibilityPermission.request() // shows the system prompt once
-        } else if !InputMonitoringPermission.isTrusted {
-            InputMonitoringPermission.request()
-        }
+        presentPermissionGuideIfNeeded()
         DeviceTracker.shared.configure(enabled: ConfigStore.shared.config.enabled,
                                        hasProfiles: !ConfigStore.shared.config.deviceProfiles.isEmpty)
         EventTapEngine.shared.start(config: ConfigStore.shared.config)
@@ -75,6 +80,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let window = notification.object as? NSWindow,
               window.identifier?.rawValue == "com.mousse.settings" else { return }
         NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// First launch with a missing grant: open the permission page instead of firing the bare
+    /// system prompts. The page asks for each grant in order, keeps polling while System Settings
+    /// is in front, and reports readiness as soon as both land.
+    private func presentPermissionGuideIfNeeded() {
+        let access = PermissionAccess.current
+        guard !access.allGranted else { return }
+        // Show the page first. Firing the TCC prompt here would drag System Settings to the front
+        // and bury the page behind it; the page requests the grant when the user actually asks.
+        let guide = PermissionGuideWindowController()
+        permissionGuide = guide
+        guide.present(manual: false)
+    }
+
+    /// Menu entry point: always opens the page so a user can re-check or re-grant at any time.
+    func showPermissionGuide() {
+        let guide = permissionGuide ?? PermissionGuideWindowController()
+        permissionGuide = guide
+        guide.present(manual: true)
     }
 
     /// Clicking the Dock icon reopens the Settings window (this is not a document app and the

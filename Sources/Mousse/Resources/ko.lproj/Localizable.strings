@@ -213,6 +213,23 @@
 "common.cancel" = "취소";
 "common.ok" = "확인";
 "common.delete" = "삭제";
+"common.close" = "닫기";
+
+"menu.grantPermissions" = "⚠️ 권한 설정 완료…";
+"menu.permissions" = "권한…";
+"permissionGuide.title" = "Mousse 권한 설정 완료";
+"permissionGuide.subtitle" = "스크롤을 넘겨받으려면 시스템 권한 두 개가 필요합니다.";
+"permissionGuide.accessibilityPurpose" = "마우스 이벤트를 읽고 조정하도록 허용";
+"permissionGuide.inputMonitoringPurpose" = "이벤트를 보낸 마우스를 식별하도록 허용";
+"permissionGuide.openSettings" = "설정 열기";
+"permissionGuide.openSettingsFor" = "‘%@’ 설정 열기";
+"permissionGuide.enter" = "Mousse 사용 시작";
+"permissionGuide.autoCheck" = "돌아오면 자동으로 확인합니다";
+"permissionGuide.dragHint" = "목록에 Mousse가 없으면 아이콘을 드래그하세요";
+"permissionGuide.dragTitle" = "%@을(를) 찾을 수 없나요?";
+"permissionGuide.dragInstruction" = "아이콘을 시스템 설정의 ‘%@’ 목록에 놓은 뒤 스위치를 켜세요.";
+"permissionGuide.dragIconLabel" = "Mousse 앱 아이콘";
+"permissionGuide.dragIconHelp" = "시스템 설정 개인정보 목록으로 드래그";
 "action.spaceLeft" = "왼쪽 Space로 이동";
 "action.spaceRight" = "오른쪽 Space로 이동";
 "action.missionControl" = "Mission Control";

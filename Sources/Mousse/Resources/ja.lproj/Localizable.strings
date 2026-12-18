@@ -213,6 +213,23 @@
 "common.cancel" = "キャンセル";
 "common.ok" = "OK";
 "common.delete" = "削除";
+"common.close" = "閉じる";
+
+"menu.grantPermissions" = "⚠️ 権限の設定を完了…";
+"menu.permissions" = "権限…";
+"permissionGuide.title" = "Mousse の権限設定を完了";
+"permissionGuide.subtitle" = "スクロールを引き受けるには 2 つのシステム権限が必要です。";
+"permissionGuide.accessibilityPurpose" = "マウスイベントの読み取りと調整を許可";
+"permissionGuide.inputMonitoringPurpose" = "イベントを送ったマウスの識別を許可";
+"permissionGuide.openSettings" = "設定を開く";
+"permissionGuide.openSettingsFor" = "「%@」設定を開く";
+"permissionGuide.enter" = "Mousse を使い始める";
+"permissionGuide.autoCheck" = "戻ると自動で確認します";
+"permissionGuide.dragHint" = "一覧に Mousse が無い場合はアイコンをドラッグ";
+"permissionGuide.dragTitle" = "%@ が見つかりませんか？";
+"permissionGuide.dragInstruction" = "アイコンをシステム設定の「%@」一覧にドロップし、スイッチを入れます。";
+"permissionGuide.dragIconLabel" = "Mousse のアプリアイコン";
+"permissionGuide.dragIconHelp" = "システム設定のプライバシー一覧にドラッグ";
 "action.spaceLeft" = "左の Space に移動";
 "action.spaceRight" = "右の Space に移動";
 "action.missionControl" = "ミッションコントロール";

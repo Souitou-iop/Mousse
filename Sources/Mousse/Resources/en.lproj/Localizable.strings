@@ -213,6 +213,23 @@
 "common.cancel" = "Cancel";
 "common.ok" = "OK";
 "common.delete" = "Delete";
+"common.close" = "Close";
+
+"menu.grantPermissions" = "⚠️ Finish Setting Up Permissions…";
+"menu.permissions" = "Permissions…";
+"permissionGuide.title" = "Finish setting up Mousse";
+"permissionGuide.subtitle" = "Two system permissions are required before Mousse can take over scrolling.";
+"permissionGuide.accessibilityPurpose" = "Lets Mousse read and adjust mouse events";
+"permissionGuide.inputMonitoringPurpose" = "Lets Mousse tell which mouse sent an event";
+"permissionGuide.openSettings" = "Open Settings";
+"permissionGuide.openSettingsFor" = "Open %@ Settings";
+"permissionGuide.enter" = "Start Using Mousse";
+"permissionGuide.autoCheck" = "Checked automatically when you come back";
+"permissionGuide.dragHint" = "Drag the icon into the list if Mousse is missing";
+"permissionGuide.dragTitle" = "Can't find %@?";
+"permissionGuide.dragInstruction" = "Drop the icon on the “%@” list in System Settings, then switch it on.";
+"permissionGuide.dragIconLabel" = "Mousse application icon";
+"permissionGuide.dragIconHelp" = "Drag into the System Settings privacy list";
 "action.spaceLeft" = "Move Left a Space";
 "action.spaceRight" = "Move Right a Space";
 "action.missionControl" = "Mission Control";
