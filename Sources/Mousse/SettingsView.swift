@@ -395,6 +395,7 @@ private struct SettingsWindowPatcher: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {
         (nsView as? SettingsWindowProbeView)?.devicesSelected = devicesSelected
         guard let window = nsView.window else { return }
+        AppDelegate.shared?.registerSettingsWindow(window)
         SettingsWindowConfiguration.apply(to: window)
     }
 }
@@ -412,6 +413,7 @@ private final class SettingsWindowProbeView: NSView {
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = []
         guard let window else { tracker.setTabOpen(false); return }
+        AppDelegate.shared?.registerSettingsWindow(window)
         SettingsWindowConfiguration.apply(to: window)
         for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
                      NSWindow.didDeminiaturizeNotification, NSWindow.didBecomeKeyNotification] {
@@ -456,6 +458,35 @@ private final class SettingsWindowProbeView: NSView {
 
 enum SettingsWindowConfiguration {
     static let identifier = NSUserInterfaceItemIdentifier("com.mousse.settings")
+    /// SwiftUI overwrites the Settings window's identifier back to this value after attachment
+    /// on macOS 14-linked binaries, so close detection cannot rely on `identifier` alone.
+    static let swiftUIIdentifier = NSUserInterfaceItemIdentifier("com_apple_SwiftUI_Settings_window")
+
+    static func isSettingsWindow(_ window: NSWindow, registered: NSWindow?) -> Bool {
+        if let registered, window === registered { return true }
+        return window.identifier == identifier || window.identifier == swiftUIIdentifier
+    }
+
+    static func shouldKeepDockPresence(managedWindows: [NSWindow], closing: NSWindow?) -> Bool {
+        managedWindows.contains { window in
+            window !== closing && (window.isVisible || window.isMiniaturized)
+        }
+    }
+
+    static func settingsMenuItem(in mainMenu: NSMenu?) -> NSMenuItem? {
+        guard let items = mainMenu?.items else { return nil }
+        for menuItem in items {
+            guard let submenu = menuItem.submenu else { continue }
+            if let match = submenu.items.first(where: {
+                $0.keyEquivalent == ","
+                    && $0.keyEquivalentModifierMask == [.command]
+                    && $0.action != nil
+            }) {
+                return match
+            }
+        }
+        return nil
+    }
 
     static func devicesTabIsVisible(selected: Bool, windowVisible: Bool, miniaturized: Bool,
                                     occlusionVisible: Bool, appHidden: Bool, closing: Bool) -> Bool {

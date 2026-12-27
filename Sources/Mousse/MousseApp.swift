@@ -51,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Owns the permission page; created lazily so a fully authorized launch never pays for a
     /// window it will not show.
     private var permissionGuide: PermissionGuideWindowController?
+    /// Weak handle to SwiftUI's Settings window so closing it can be recognized by object identity
+    /// even when SwiftUI overwrites `window.identifier` after view attachment (observed with
+    /// macOS 14 SDK builds running on macOS 27).
+    private weak var settingsWindow: NSWindow?
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
         // MenuBarExtra apps have no document windows. Keep the process alive while Control Center
@@ -76,10 +80,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                name: NSWindow.willCloseNotification, object: nil)
     }
 
+    func registerSettingsWindow(_ window: NSWindow) {
+        settingsWindow = window
+    }
+
+    /// Drops the Dock icon once no managed window (Settings or the permission page) remains open
+    /// or minimized. `closing` is excluded because `NSWindow.willCloseNotification` fires while
+    /// the closing window still reports `isVisible == true`.
+    func dropDockPresenceIfIdle(closing window: NSWindow? = nil) {
+        let managed = [settingsWindow, permissionGuide?.window].compactMap { $0 }
+        guard !SettingsWindowConfiguration.shouldKeepDockPresence(
+            managedWindows: managed, closing: window)
+        else { return }
+        NSApp.setActivationPolicy(.accessory)
+    }
+
     @objc private func settingsWindowClosed(_ notification: Notification) {
         guard let window = notification.object as? NSWindow,
-              window.identifier?.rawValue == "com.mousse.settings" else { return }
-        NSApp.setActivationPolicy(.accessory)
+              SettingsWindowConfiguration.isSettingsWindow(window, registered: settingsWindow)
+        else { return }
+        dropDockPresenceIfIdle(closing: window)
     }
 
     /// First launch with a missing grant: open the permission page instead of firing the bare
@@ -103,11 +123,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Clicking the Dock icon reopens the Settings window (this is not a document app and the
-    /// window may have been closed or minimized). SwiftUI exposes the Settings scene via the
-    /// private `showSettingsWindow:` action; fall back to the pre-Ventura spelling if unavailable.
+    /// window may have been closed or minimized). Restore the tracked Settings window directly so
+    /// minimized and closed windows work on macOS 27, where `showSettingsWindow:` logs a
+    /// `SettingsLink` fault and does nothing; before first open, trigger SwiftUI's `⌘,` menu item.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         NSApp.setActivationPolicy(.regular) // the window needs a Dock presence to minimize into
-        if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
+        if let window = settingsWindow, window.isVisible || window.isMiniaturized {
+            if window.isMiniaturized {
+                window.deminiaturize(nil)
+            }
+            window.makeKeyAndOrderFront(nil)
+        } else if let guideWindow = permissionGuide?.window, guideWindow.isVisible {
+            guideWindow.makeKeyAndOrderFront(nil)
+        } else if let window = settingsWindow {
+            window.makeKeyAndOrderFront(nil)
+        } else if let item = SettingsWindowConfiguration.settingsMenuItem(in: NSApp.mainMenu),
+                  let action = item.action {
+            NSApp.sendAction(action, to: item.target, from: item)
+        } else if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
             NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
         }
         NSApp.activate(ignoringOtherApps: true)

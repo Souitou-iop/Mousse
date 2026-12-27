@@ -23,6 +23,94 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(window.standardWindowButton(.miniaturizeButton)?.isEnabled, true)
     }
 
+    @MainActor
+    func testSettingsWindowMatchingHandlesSwiftUIOverwritingIdentifier() {
+        let registered = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 480),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false)
+        let other = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 480),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false)
+
+        SettingsWindowConfiguration.apply(to: registered)
+        registered.identifier = SettingsWindowConfiguration.swiftUIIdentifier
+        XCTAssertTrue(SettingsWindowConfiguration.isSettingsWindow(registered, registered: registered))
+
+        registered.identifier = NSUserInterfaceItemIdentifier("com.example.renamed")
+        XCTAssertTrue(SettingsWindowConfiguration.isSettingsWindow(registered, registered: registered))
+
+        other.identifier = SettingsWindowConfiguration.swiftUIIdentifier
+        XCTAssertTrue(SettingsWindowConfiguration.isSettingsWindow(other, registered: nil))
+
+        other.identifier = SettingsWindowConfiguration.identifier
+        XCTAssertTrue(SettingsWindowConfiguration.isSettingsWindow(other, registered: nil))
+
+        other.identifier = PermissionGuideWindowController.windowIdentifier
+        XCTAssertFalse(SettingsWindowConfiguration.isSettingsWindow(other, registered: registered))
+        XCTAssertFalse(SettingsWindowConfiguration.isSettingsWindow(other, registered: nil))
+    }
+
+    @MainActor
+    func testShouldKeepDockPresenceTracksOtherVisibleManagedWindows() {
+        let settings = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 480),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false)
+        let guide = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 480),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false)
+        defer {
+            settings.orderOut(nil)
+            guide.orderOut(nil)
+        }
+
+        XCTAssertFalse(SettingsWindowConfiguration.shouldKeepDockPresence(
+            managedWindows: [settings, guide], closing: settings))
+
+        settings.orderFront(nil)
+        XCTAssertFalse(SettingsWindowConfiguration.shouldKeepDockPresence(
+            managedWindows: [settings, guide], closing: settings))
+        XCTAssertTrue(SettingsWindowConfiguration.shouldKeepDockPresence(
+            managedWindows: [settings, guide], closing: guide))
+
+        guide.orderFront(nil)
+        XCTAssertTrue(SettingsWindowConfiguration.shouldKeepDockPresence(
+            managedWindows: [settings, guide], closing: settings))
+        XCTAssertTrue(SettingsWindowConfiguration.shouldKeepDockPresence(
+            managedWindows: [settings, guide], closing: guide))
+    }
+
+    @MainActor
+    func testSettingsMenuItemMatchesCommandCommaAction() {
+        let mainMenu = NSMenu()
+        let appMenuItem = NSMenuItem()
+        let appSubmenu = NSMenu(title: "Mousse")
+        let wrongModifier = NSMenuItem(
+            title: "Other", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ",")
+        wrongModifier.keyEquivalentModifierMask = [.command, .shift]
+        let noAction = NSMenuItem(title: "Disabled", action: nil, keyEquivalent: ",")
+        noAction.keyEquivalentModifierMask = [.command]
+        let expected = NSMenuItem(
+            title: "Settings…", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            keyEquivalent: ",")
+        expected.keyEquivalentModifierMask = [.command]
+        appSubmenu.addItem(wrongModifier)
+        appSubmenu.addItem(noAction)
+        appSubmenu.addItem(expected)
+        appMenuItem.submenu = appSubmenu
+        mainMenu.addItem(appMenuItem)
+
+        XCTAssertTrue(SettingsWindowConfiguration.settingsMenuItem(in: mainMenu) === expected)
+        XCTAssertNil(SettingsWindowConfiguration.settingsMenuItem(in: nil))
+    }
+
     func testAutoScrollClickPolicyOnlyDelaysAutoScrollClicks() {
         XCTAssertEqual(
             EventTapEngine.buttonClickPolicy(

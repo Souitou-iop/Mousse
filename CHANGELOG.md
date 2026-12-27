@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+## [0.35.0] - 2026-12-27
+
+正式发布版本。 / Released version.
+
+### 修复 / Fixed
+
+- **关闭设置窗口后 Dock 图标未自动收起**：以 macOS 14 SDK 兼容标记（`sdk 14.0`）运行的构建在 macOS 27.3.1 上打开设置窗口时，SwiftUI 会在视图挂载后再把 `window.identifier` 覆盖回 `com_apple_SwiftUI_Settings_window`；原本关闭监听只比对 `com.mousse.settings`，导致认不出已关闭的设置窗口、应用一直停留在 `.regular`（Dock 图标常驻）。现在改为弱引用记录设置窗口对象本身，并在关闭监听中优先按对象身份识别（同时兼容 `com.mousse.settings` 和 `com_apple_SwiftUI_Settings_window`）；设置窗口与权限引导页共用 `shouldKeepDockPresence`，仅当两者均不再显示或最小化时才切回 `.accessory`。
+- **Dock icon stayed visible after closing Settings**: on macOS 27.3.1, binaries stamped with `sdk 14.0` hit a SwiftUI ordering change where the Settings window's `window.identifier` is overwritten back to `com_apple_SwiftUI_Settings_window` after `viewDidMoveToWindow()` attaches. Because `settingsWindowClosed` only matched `com.mousse.settings`, closing the window missed the check and left the app stuck in `.regular`. `AppDelegate` now holds a weak handle to the Settings window and matches by object identity first (with both identifiers as fallbacks), and both Settings and the permission guide share `shouldKeepDockPresence` so the Dock icon drops only when neither window remains visible or minimized.
+- **点击 Dock 图标无法重新打开设置窗口**：macOS 27 上 `applicationShouldHandleReopen` 调用的私有 `showSettingsWindow:` 仅打印 `Please use SettingsLink for opening the Settings scene.` 警告而不弹出窗口。现在改为优先直接恢复/前置已记录的设置窗口（最小化时 `deminiaturize`），仅当设置页未打开且权限引导页可见时前置引导页，首次打开前则触发 SwiftUI 在主菜单生成的 `⌘,` 设置菜单项，并保留旧调用作为最后兜底。
+- **Clicking the Dock icon failed to reopen Settings**: on macOS 27, the private `showSettingsWindow:` action used in `applicationShouldHandleReopen` logs `Please use SettingsLink for opening the Settings scene.` without showing the window. Reopen now restores/fronts the tracked Settings window directly (deminiaturizing when minimized), fronts the permission guide if it is the only visible window, and triggers SwiftUI's `⌘,` Settings menu item before the first open (keeping the old selector only as a last fallback).
+
+### 验证边界 / Verification limits
+
+- `arm64-apple-macosx14.0` 下 `swift test`：348 tests，2 skipped，0 failures（新增窗口身份匹配、双窗口 Dock 显隐、`⌘,` 菜单项查找 3 项测试）；`x86_64-apple-macosx14.0` 下 `swift build -c release` 通过。另用带 `sdk 14.0` 的最小 `.app` 在 macOS 27.3.1 上实测了未打开、最小化、关闭后重开、菜单项重开四种状态：都能正常恢复且日志无 `SettingsLink` 报错，关闭后 `lsappinfo` 状态从 `Foreground` 回到 `UIElement`。未验证项：真机上从 0.34.0 通过 GitHub Release 在线自动更新到 0.35.0 的完整链路（发版后待实测）。
+- **Verified**: `swift test` at `arm64-apple-macosx14.0` passes (348 tests, 2 skipped — env-gated offscreen previews; 3 new tests covering window identity matching, shared Dock presence tracking, and `⌘,` menu-item lookup), and `swift build -c release` compiles for `x86_64-apple-macosx14.0`. A minimal `.app` linked with `sdk 14.0` was run on macOS 27.3.1 across first open, minimize/deminiaturize, reopen after close, and menu-item reopen: all restored cleanly with no `SettingsLink` fault, and `lsappinfo` returned from `Foreground` to `UIElement` on close. Not verified: live auto-update from 0.34.0 to 0.35.0 via GitHub Release (to be exercised once published).
+
 ## [0.34.0] - 2026-12-18
 
 正式发布版本。 / Released version.
@@ -103,6 +119,7 @@
 - 编译与测试通过不等于 macOS 14 / 15 实机验收：指针接管的 IOHID SPI、事件 tap 与跟手滑动合成在 Sonoma / Sequoia 真机上的表现仍需独立验证。
 - **Verification limits**: a green build and test suite do not establish macOS 14 / 15 acceptance — the pointer-takeover IOHID SPI, event taps and follow-finger swipe synthesis still need real-device validation on Sonoma / Sequoia.
 
+[0.35.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.35.0
 [0.34.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.34.0
 [0.33.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.33.0
 [0.32.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.32.0

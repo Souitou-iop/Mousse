@@ -46,6 +46,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         rebuildContent()
     }
 
+    var window: NSWindow? { windowController.window }
     var isVisible: Bool { windowController.window?.isVisible == true }
 
     /// Shows the page. `manual` (opened from the menu) adds a close button and never
@@ -68,8 +69,13 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         stopObserving()
         model.stopPolling()
         dragAssistant.hide()
-        windowController.window?.orderOut(nil)
-        NSApp.setActivationPolicy(.accessory)
+        let window = windowController.window
+        window?.orderOut(nil)
+        if let appDelegate = AppDelegate.shared {
+            appDelegate.dropDockPresenceIfIdle(closing: window)
+        } else {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 
     func shutdown() {
@@ -144,6 +150,11 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         stopObserving()
         model.stopPolling()
         dragAssistant.hide()
-        NSApp.setActivationPolicy(.accessory)
+        let window = notification.object as? NSWindow
+        if let appDelegate = AppDelegate.shared {
+            appDelegate.dropDockPresenceIfIdle(closing: window)
+        } else {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 }
