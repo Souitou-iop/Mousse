@@ -230,6 +230,16 @@
 "permissionGuide.dragInstruction" = "Drop the icon on the “%@” list in System Settings, then switch it on.";
 "permissionGuide.dragIconLabel" = "Mousse application icon";
 "permissionGuide.dragIconHelp" = "Drag into the System Settings privacy list";
+"permissionGuide.pane.protectionOverride" = "System & App Protection Override";
+"permissionGuide.pane.deviceControl" = "Device Control and Data Access";
+"permissionGuide.plusHint" = "Click “+” to add Mousse (if an old entry is on, remove with “-” first)";
+"permissionGuide.plusTitle" = "Add %@ to “%@”";
+"permissionGuide.plusInstruction.accessibilityOverride" = "Click “+” → “Recently Requested” or “Choose App…” (drag the icon into that picker or paste path), then pick “Override System Protections”.";
+"permissionGuide.plusInstruction.deviceControl" = "Click “+” → pick Mousse in the file picker (drag the icon in or paste path), then turn it on.";
+"permissionGuide.plusInstruction.inputMonitoring" = "Click “+” → drag the icon into the file picker or paste path, turn it on, then quit and reopen Mousse.";
+"permissionGuide.revealInFinder" = "Reveal in Finder";
+"permissionGuide.copyPath" = "Copy Path";
+"permissionGuide.pathCopied" = "Copied";
 "action.spaceLeft" = "Move Left a Space";
 "action.spaceRight" = "Move Right a Space";
 "action.missionControl" = "Mission Control";
@@ -293,4 +303,12 @@
 "update.releaseNotes" = "What's new in %@";
 "update.automatic" = "Check for updates automatically";
 "update.automaticDescription" = "Checks GitHub Releases once a day in the background.";
+"update.alert.availableTitle" = "Mousse %@ is available";
+"update.alert.currentVersion" = "Current version: %@";
+"update.alert.updateNow" = "Update Now";
+"update.alert.later" = "Later";
+"update.alert.upToDateTitle" = "You’re up to date";
+"update.alert.upToDateMessage" = "Mousse %@ is currently the latest version.";
+"update.alert.failedTitle" = "Update Check Failed";
+"update.alert.downloadFailedTitle" = "Update Failed";
 

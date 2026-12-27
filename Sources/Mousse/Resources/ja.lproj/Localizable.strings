@@ -230,6 +230,16 @@
 "permissionGuide.dragInstruction" = "アイコンをシステム設定の「%@」一覧にドロップし、スイッチを入れます。";
 "permissionGuide.dragIconLabel" = "Mousse のアプリアイコン";
 "permissionGuide.dragIconHelp" = "システム設定のプライバシー一覧にドラッグ";
+"permissionGuide.pane.protectionOverride" = "システムとアプリの保護の上書き";
+"permissionGuide.pane.deviceControl" = "デバイス制御とデータアクセス";
+"permissionGuide.plusHint" = "「+」で Mousse を追加（更新後に古い項目が無効な場合は「-」で削除してから追加）";
+"permissionGuide.plusTitle" = "%@ を「%@」に追加";
+"permissionGuide.plusInstruction.accessibilityOverride" = "「+」→「最近の要求」または「アプリを選択…」（左のアイコンをドラッグかパスを貼り付け）→「システム保護を上書き」。";
+"permissionGuide.plusInstruction.deviceControl" = "「+」→ ファイル選択で Mousse を選ぶ（左のアイコンをドラッグかパスを貼り付け）て有効にします。";
+"permissionGuide.plusInstruction.inputMonitoring" = "「+」→ 左のアイコンを選択画面にドラッグかパスを貼り付け、有効にしたら Mousse を再起動。";
+"permissionGuide.revealInFinder" = "Finder で表示";
+"permissionGuide.copyPath" = "パスをコピー";
+"permissionGuide.pathCopied" = "コピー済み";
 "action.spaceLeft" = "左の Space に移動";
 "action.spaceRight" = "右の Space に移動";
 "action.missionControl" = "ミッションコントロール";
@@ -293,4 +303,12 @@
 "update.releaseNotes" = "%@ の変更点";
 "update.automatic" = "アップデートを自動確認";
 "update.automaticDescription" = "GitHub Releases を 1 日 1 回バックグラウンドで確認します。";
+"update.alert.availableTitle" = "Mousse %@ が利用可能です";
+"update.alert.currentVersion" = "現在のバージョン：%@";
+"update.alert.updateNow" = "今すぐアップデート";
+"update.alert.later" = "後で";
+"update.alert.upToDateTitle" = "最新の状態です";
+"update.alert.upToDateMessage" = "現在使用中の Mousse %@ は最新バージョンです。";
+"update.alert.failedTitle" = "アップデートの確認に失敗しました";
+"update.alert.downloadFailedTitle" = "アップデートに失敗しました";
 

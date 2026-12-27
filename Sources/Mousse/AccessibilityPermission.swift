@@ -2,6 +2,25 @@ import ApplicationServices
 import AppKit
 import CoreGraphics
 
+enum PrivacySettingsOpener {
+    static let rootURL = URL(string: "x-apple.systempreferences:com.apple.preference.security")!
+
+    static func paneURL(for section: String) -> URL {
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?\(section)") ?? rootURL
+    }
+
+    /// Deep-link into the requested Privacy & Security section; if macOS refuses the anchor
+    /// (observed across recent Settings reorganizations), fall back to the Privacy & Security root.
+    @discardableResult
+    static func open(section: String,
+                     opener: (URL) -> Bool = { NSWorkspace.shared.open($0) }) -> Bool {
+        if opener(paneURL(for: section)) {
+            return true
+        }
+        return opener(rootURL)
+    }
+}
+
 /// Thin wrapper over the Accessibility (AX) trust API. A mouse event tap requires this permission.
 enum AccessibilityPermission {
 
@@ -15,10 +34,9 @@ enum AccessibilityPermission {
         return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
-    /// Open System Settings directly to the Accessibility pane.
+    /// Open System Settings directly to the Accessibility / System & App Protection Override pane.
     static func openSettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-        NSWorkspace.shared.open(url)
+        PrivacySettingsOpener.open(section: "Privacy_Accessibility")
     }
 }
 
@@ -34,9 +52,7 @@ enum InputMonitoringPermission {
     }
 
     static func openSettings() {
-        let url = URL(
-            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!
-        NSWorkspace.shared.open(url)
+        PrivacySettingsOpener.open(section: "Privacy_ListenEvent")
     }
 }
 

@@ -4,6 +4,22 @@
 
 ## Unreleased
 
+## [0.36.0] - 2026-12-27
+
+正式发布版本。 / Released version.
+
+### 改进 / Changed
+
+- **授权引导适配 macOS 27.3+**：按系统版本自动切换文案和引导步骤——macOS 14–26 保留原来的“直接拖入列表”流程；macOS 27.0–27.2 引导前往「设备控制与数据访问」并点 `+` 添加；macOS 27.3+ 使用系统官方新名称「系统与App保护覆盖」（`System & App Protection Override`），提示通过 `+` →「最近请求」或「选取App…」（可将图标拖入选文件窗或粘贴路径）→「覆盖系统保护」完成授权，输入监控也改为 `+` 添加流程并提醒开启后重启 Mousse，同时提示“更新后若旧条目开着但失效，先点 `-` 移除再加”。授权页和浮窗新增「在访达中显示」（直接定位实际运行的 `.app`，兼容 AppPorts；切去访达时浮窗保持显示）与「复制路径」（点后短暂提示「已复制」）；系统设置子页跳转失败时自动退回「隐私与安全」根页。5 种语言文案（`en`/`zh-Hans`/`ja`/`es`/`ko`）均已对齐 macOS 27.3.1 官方用词。
+- **Permission guide updated for macOS 27.3+**: guidance now adapts by OS version — macOS 14–26 keeps the direct drag-to-list flow; macOS 27.0–27.2 directs users to "Device Control and Data Access" using `+`; macOS 27.3+ displays Apple's new "System & App Protection Override" pane name and walks through `+` → "Recently Requested" or "Choose App…" (drag into the picker or paste the path) → "Override System Protections", with matching `+` steps for Input Monitoring (noting to quit and reopen Mousse) and a reminder to remove stale enabled entries with `-` first after updates. Both the permission page and floating helper add "Reveal in Finder" (targeting the actual running bundle for launcher installs like AppPorts, keeping the helper visible while Finder is in front) and "Copy Path" (with brief "Copied" feedback); Privacy & Security deep links fall back to the root pane if an anchor is refused. All five localizations (`en`/`zh-Hans`/`ja`/`es`/`ko`) match Apple's macOS 27.3.1 terminology.
+- **检查更新增加明确反馈**：区分后台自动检查与用户手动检查。后台每天自动检查保持安静；从菜单栏手动点「检查更新…」后一定会弹出系统提示框（弹窗前先激活应用避免被挡在后台）：发现新版本时展示精简后的更新说明及「立即更新」「查看更新内容」「稍后」按钮，已是最新版本时明确提示当前版本号，检查失败时展示失败原因与「重试」。从菜单栏发起的下载/安装失败也会弹窗报错并支持「重试下载」。设置页「通用 → 更新」现在会直接显示检查或下载失败的原因（不再仅放在悬停提示中）。
+- **Explicit feedback for manual update checks**: automatic daily checks stay quiet, while clicking "Check for Updates…" in the menu bar now always activates the app and presents an alert — showing a trimmed notes preview with "Update Now", "What's new", and "Later" when an update exists, confirming the current version when up to date, or displaying the error reason with "Try Again" on failure. Download/install failures started from the menu bar also alert with "Retry Download". In Settings → General → Updates, check and download errors now appear inline instead of only in a tooltip.
+
+### 验证边界 / Verification limits
+
+- `arm64-apple-macosx14.0` 下 `swift test`：353 tests，2 skipped，0 failures（新增版本分流、设置页跳转兜底、macOS 27+ 浮窗高度及访达不隐藏、手动检查弹窗回调、更新说明截断 5 项测试）；调整 `PermissionGuideView` 垂直间距后复跑 `PermissionGuide` 测试（13 passed）；`x86_64-apple-macosx14.0` 下 `swift build -c release` 通过；5 种语言 `Localizable.strings` 均通过 `plutil -lint`。真机已用独立 `Mousse Dev`（0.35.0）在 macOS 27.3.1 上实测授权页（`560×420`）、跳转系统设置、浮窗卡片（`740×136`）及「复制路径」/「在访达中显示」交互。未验证项：完整多语言（`ja`/`es`/`ko`）界面目视检查，以及从 0.35.0 更新到 0.36.0 后的首次在线体验。
+- **Verified**: `swift test` at `arm64-apple-macosx14.0` passes (353 tests, 2 skipped — env-gated previews; 5 new tests covering OS-version guidance routing, settings-pane fallback, macOS 27+ helper sizing and Finder persistence, manual check presentation, and notes truncation); `PermissionGuide` suite re-run after vertical spacing polish (13 passed); `swift build -c release` succeeds for `x86_64-apple-macosx14.0`; all five `Localizable.strings` pass `plutil -lint`. Live-tested on macOS 27.3.1 via isolated `Mousse Dev` (0.35.0) across the permission page (`560×420`), System Settings launch, floating helper (`740×136`), and Copy Path / Reveal in Finder actions. Not verified: visual inspection in `ja`/`es`/`ko`, and the live 0.35.0 → 0.36.0 auto-update experience.
+
 ## [0.35.0] - 2026-12-27
 
 正式发布版本。 / Released version.
@@ -119,6 +135,7 @@
 - 编译与测试通过不等于 macOS 14 / 15 实机验收：指针接管的 IOHID SPI、事件 tap 与跟手滑动合成在 Sonoma / Sequoia 真机上的表现仍需独立验证。
 - **Verification limits**: a green build and test suite do not establish macOS 14 / 15 acceptance — the pointer-takeover IOHID SPI, event taps and follow-finger swipe synthesis still need real-device validation on Sonoma / Sequoia.
 
+[0.36.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.36.0
 [0.35.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.35.0
 [0.34.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.34.0
 [0.33.0]: https://github.com/Souitou-iop/Mousse/releases/tag/v0.33.0

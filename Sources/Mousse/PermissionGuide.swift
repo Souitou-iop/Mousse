@@ -1,5 +1,34 @@
 import Foundation
 
+/// How System Settings expects users to add an app to the privacy panes on a given macOS release.
+///
+/// - macOS 14–26: dragging an `.app` directly onto the Accessibility / Input Monitoring list works.
+/// - macOS 27.0–27.2: Accessibility was rebranded to "Device Control and Data Access" and uses `+`.
+/// - macOS 27.3+: Accessibility is reserved for assistive tech; mouse/window utilities live under
+///   "System & App Protection Override" and direct drag-to-list is gone — users click `+`, then
+///   pick from "Recently Requested" or "Choose App…" (where dragging or pasting a path still works).
+enum PermissionGuidanceStyle: Equatable, Sendable {
+    case dragToList
+    case plusButtonDeviceControl
+    case plusButtonOverride
+
+    static var current: PermissionGuidanceStyle {
+        resolve(for: ProcessInfo.processInfo.operatingSystemVersion)
+    }
+
+    static func resolve(for version: OperatingSystemVersion) -> PermissionGuidanceStyle {
+        if version.majorVersion > 27 || (version.majorVersion == 27 && version.minorVersion >= 3) {
+            return .plusButtonOverride
+        }
+        if version.majorVersion == 27 {
+            return .plusButtonDeviceControl
+        }
+        return .dragToList
+    }
+
+    var usesPlusButtonFlow: Bool { self != .dragToList }
+}
+
 /// The two TCC grants Mousse cannot work without. Both live under Privacy & Security, and either
 /// can be missing on its own: Accessibility enables the event tap, Input Monitoring is what lets
 /// the engine attribute events to a device.
@@ -39,11 +68,34 @@ enum MoussePermissionKind: String, CaseIterable, Sendable, Equatable {
         }
     }
 
-    /// Name of the list in System Settings, used by the drag assistant's instruction.
+    /// Name of the list in System Settings, used by the helper instructions.
     var settingsListKey: String {
-        switch self {
-        case .accessibility: return "general.accessibility"
-        case .inputMonitoring: return "general.inputMonitoring"
+        settingsListKey(for: .current)
+    }
+
+    func settingsListKey(for style: PermissionGuidanceStyle) -> String {
+        switch (self, style) {
+        case (.accessibility, .plusButtonOverride):
+            return "permissionGuide.pane.protectionOverride"
+        case (.accessibility, .plusButtonDeviceControl):
+            return "permissionGuide.pane.deviceControl"
+        case (.accessibility, .dragToList):
+            return "general.accessibility"
+        case (.inputMonitoring, _):
+            return "general.inputMonitoring"
+        }
+    }
+
+    func helperInstructionKey(for style: PermissionGuidanceStyle) -> String {
+        switch (self, style) {
+        case (_, .dragToList):
+            return "permissionGuide.dragInstruction"
+        case (.accessibility, .plusButtonOverride):
+            return "permissionGuide.plusInstruction.accessibilityOverride"
+        case (.accessibility, .plusButtonDeviceControl):
+            return "permissionGuide.plusInstruction.deviceControl"
+        case (.inputMonitoring, _):
+            return "permissionGuide.plusInstruction.inputMonitoring"
         }
     }
 

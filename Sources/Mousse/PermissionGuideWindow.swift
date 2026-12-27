@@ -11,7 +11,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     let model: PermissionGuideModel
     private let hosting: NSHostingController<PermissionGuideView>
     private let windowController: NSWindowController
-    private let dragAssistant = PermissionDragAssistantController()
+    private let dragAssistant: PermissionDragAssistantController
     private var activationObserver: NSObjectProtocol?
     private var onFinished: (() -> Void)?
     private var isManual = false
@@ -19,6 +19,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     init(model: PermissionGuideModel? = nil) {
         let model = model ?? PermissionGuideModel()
         self.model = model
+        dragAssistant = PermissionDragAssistantController(guidanceStyle: model.guidanceStyle)
         hosting = NSHostingController(
             rootView: PermissionGuideView(model: model, onContinue: {}, onOpenSettings: { _ in }))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),

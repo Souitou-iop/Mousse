@@ -183,7 +183,56 @@ final class PermissionKindTests: XCTestCase {
             XCTAssertFalse(Localized.text(kind.purposeKey).isEmpty)
             XCTAssertNotEqual(Localized.text(kind.purposeKey), kind.purposeKey,
                               "\(kind) purpose fell back to its raw key")
+            for style in [PermissionGuidanceStyle.dragToList, .plusButtonDeviceControl, .plusButtonOverride] {
+                let listKey = kind.settingsListKey(for: style)
+                let instructionKey = kind.helperInstructionKey(for: style)
+                XCTAssertNotEqual(Localized.text(listKey), listKey, "\(kind)/\(style) list key missing")
+                XCTAssertNotEqual(Localized.text(instructionKey), instructionKey,
+                                  "\(kind)/\(style) instruction key missing")
+            }
         }
+    }
+
+    func testGuidanceStyleResolvesByMacOSVersion() {
+        XCTAssertEqual(PermissionGuidanceStyle.resolve(
+            for: OperatingSystemVersion(majorVersion: 15, minorVersion: 4, patchVersion: 0)),
+            .dragToList)
+        XCTAssertEqual(PermissionGuidanceStyle.resolve(
+            for: OperatingSystemVersion(majorVersion: 26, minorVersion: 2, patchVersion: 0)),
+            .dragToList)
+        XCTAssertEqual(PermissionGuidanceStyle.resolve(
+            for: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0)),
+            .plusButtonDeviceControl)
+        XCTAssertEqual(PermissionGuidanceStyle.resolve(
+            for: OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)),
+            .plusButtonDeviceControl)
+        XCTAssertEqual(PermissionGuidanceStyle.resolve(
+            for: OperatingSystemVersion(majorVersion: 27, minorVersion: 3, patchVersion: 0)),
+            .plusButtonOverride)
+        XCTAssertEqual(PermissionGuidanceStyle.resolve(
+            for: OperatingSystemVersion(majorVersion: 28, minorVersion: 0, patchVersion: 0)),
+            .plusButtonOverride)
+    }
+
+    func testPrivacySettingsOpenerFallsBackToRootPane() {
+        var opened: [URL] = []
+        let ok = PrivacySettingsOpener.open(section: "Privacy_Accessibility") { url in
+            opened.append(url)
+            return url == PrivacySettingsOpener.rootURL
+        }
+        XCTAssertTrue(ok)
+        XCTAssertEqual(opened.count, 2)
+        XCTAssertEqual(opened[0].absoluteString,
+                       "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        XCTAssertEqual(opened[1], PrivacySettingsOpener.rootURL)
+
+        opened.removeAll()
+        let directOK = PrivacySettingsOpener.open(section: "Privacy_ListenEvent") { url in
+            opened.append(url)
+            return true
+        }
+        XCTAssertTrue(directOK)
+        XCTAssertEqual(opened.count, 1)
     }
 }
 
@@ -250,12 +299,40 @@ final class PermissionDragAssistantControllerTests: XCTestCase {
     /// A fixed virtual display so placement assertions do not depend on the CI runner's screen.
     private let screen = NSRect(x: 0, y: 0, width: 2400, height: 1400)
 
-    private func makeController() -> PermissionDragAssistantController {
+    private func makeController(
+        guidanceStyle: PermissionGuidanceStyle = .dragToList
+    ) -> PermissionDragAssistantController {
         PermissionDragAssistantController(
+            guidanceStyle: guidanceStyle,
             settingsWindowFrame: { self.settingsFrame },
             frontmostBundleID: { self.frontmost },
             screenVisibleFrame: { _ in self.screen },
             fallbackVisibleFrame: { self.screen })
+    }
+
+    func testPlusButtonOverrideHelperUsesExpandedHeightAndSurvivesFinder() throws {
+        _ = NSApplication.shared
+        settingsFrame = NSRect(x: 400, y: 500, width: 700, height: 420)
+        frontmost = PermissionDragAssistantController.systemSettingsBundleID
+        let controller = makeController(guidanceStyle: .plusButtonOverride)
+        defer { controller.shutdown() }
+        controller.show(permission: .accessibility) {}
+
+        let sized = try XCTUnwrap(controller.panelFrameForTesting())
+        XCTAssertEqual(sized.width, 560, accuracy: 1)
+        XCTAssertEqual(sized.height, 136, accuracy: 1)
+
+        _ = controller.followOnceForTesting()
+        _ = controller.followOnceForTesting()
+
+        controller.allowFinderForTesting()
+        frontmost = PermissionDragAssistantController.finderBundleID
+        let inFinder = try XCTUnwrap(controller.followOnceForTesting())
+        XCTAssertTrue(inFinder.visible, "helper must stay visible when user reveals Mousse in Finder")
+
+        frontmost = "com.apple.Safari"
+        let inSafari = try XCTUnwrap(controller.followOnceForTesting())
+        XCTAssertFalse(inSafari.visible, "helper must still hide when leaving for unrelated apps")
     }
 
     func testHelperAppearsBelowSettingsWindowAfterFirstTick() throws {

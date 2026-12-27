@@ -234,6 +234,92 @@ final class UpdateChecker: ObservableObject {
         return result
     }
 
+    /// User-initiated check (from the menu bar). Unlike the silent daily check, always surfaces
+    /// the outcome so clicking "Check for Updates…" never appears to do nothing.
+    @discardableResult
+    func checkManually(present: ((Phase) -> Void)? = nil) async -> Phase {
+        let result = await check()
+        let presenter = present ?? { [weak self] phase in
+            self?.presentCheckResult(phase)
+        }
+        presenter(result)
+        return result
+    }
+
+    /// Trims and bounds GitHub release notes for display inside a compact system alert.
+    static func alertNotesPreview(_ raw: String, limit: Int = 360) -> String {
+        let lines = raw
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        var collapsed: [String] = []
+        for line in lines {
+            if line.isEmpty {
+                if collapsed.last?.isEmpty == false { collapsed.append("") }
+            } else {
+                collapsed.append(line)
+            }
+        }
+        let cleaned = collapsed.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleaned.count > limit else { return cleaned }
+        let end = cleaned.index(cleaned.startIndex, offsetBy: limit)
+        return String(cleaned[..<end]).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
+
+    private func presentCheckResult(_ result: Phase) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        switch result {
+        case .available(let release):
+            alert.alertStyle = .informational
+            alert.messageText = Localized.format("update.alert.availableTitle", release.version)
+            var detail = Localized.format("update.alert.currentVersion", currentVersion)
+            let notes = Self.alertNotesPreview(release.notes)
+            if !notes.isEmpty { detail += "\n\n\(notes)" }
+            alert.informativeText = detail
+            alert.addButton(withTitle: Localized.text("update.alert.updateNow"))
+            alert.addButton(withTitle: Localized.format("update.releaseNotes", release.tag))
+            alert.addButton(withTitle: Localized.text("update.alert.later"))
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                download(release, notifyOnFailure: true)
+            case .alertSecondButtonReturn:
+                NSWorkspace.shared.open(release.htmlURL)
+            default:
+                break
+            }
+        case .upToDate(let current):
+            alert.alertStyle = .informational
+            alert.messageText = Localized.text("update.alert.upToDateTitle")
+            alert.informativeText = Localized.format("update.alert.upToDateMessage", current)
+            alert.addButton(withTitle: Localized.text("common.ok"))
+            alert.runModal()
+        case .failed(let reason):
+            alert.alertStyle = .warning
+            alert.messageText = Localized.text("update.alert.failedTitle")
+            alert.informativeText = "\(Localized.text("update.failedHint"))\n\n\(reason)"
+            alert.addButton(withTitle: Localized.text("update.retry"))
+            alert.addButton(withTitle: Localized.text("common.ok"))
+            if alert.runModal() == .alertFirstButtonReturn {
+                Task { await checkManually() }
+            }
+        case .idle, .checking:
+            break
+        }
+    }
+
+    private func presentDownloadFailure(_ reason: String, for release: ReleaseInfo) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = Localized.text("update.alert.downloadFailedTitle")
+        alert.informativeText = reason
+        alert.addButton(withTitle: Localized.text("update.retryDownload"))
+        alert.addButton(withTitle: Localized.text("common.ok"))
+        if alert.runModal() == .alertFirstButtonReturn {
+            download(release, notifyOnFailure: true)
+        }
+    }
+
     private func performCheck() async -> Phase {
         phase = .checking
         let result = await resolvePhase()
@@ -315,7 +401,7 @@ final class UpdateChecker: ObservableObject {
     /// helper relaunches it (rolling back to the old bundle if the new one fails to start). If
     /// the app's location is not writable, the verified bundle stays in Downloads and is revealed
     /// in Finder for a manual move.
-    func download(_ release: ReleaseInfo) {
+    func download(_ release: ReleaseInfo, notifyOnFailure: Bool = false) {
         guard downloadTask == nil else { return }
         downloadState = .downloading
         downloadTask = Task {
@@ -367,11 +453,13 @@ final class UpdateChecker: ObservableObject {
                 } catch {
                     UpdateInstaller.rollback(installation, fileManager: fileManager)
                     downloadState = .failed(error.localizedDescription)
+                    if notifyOnFailure { presentDownloadFailure(error.localizedDescription, for: release) }
                     return
                 }
                 terminate()
             } catch {
                 downloadState = .failed(error.localizedDescription)
+                if notifyOnFailure { presentDownloadFailure(error.localizedDescription, for: release) }
             }
         }
     }

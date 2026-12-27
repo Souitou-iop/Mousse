@@ -89,7 +89,9 @@ struct PermissionDragAssistantView: View {
 
     let permission: MoussePermissionKind
     let applicationURL: URL
+    var guidanceStyle: PermissionGuidanceStyle = .current
     var onDragEnded: ((Bool) -> Void)?
+    var onRevealInFinder: (() -> Void)?
     /// Drives the entrance: the card rises and fades in, and the icon gets one nudge so the drag
     /// affordance is unmistakable.
     var isPresented = true
@@ -97,24 +99,67 @@ struct PermissionDragAssistantView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHoveringIcon = false
     @State private var nudge = false
+    @State private var copiedPath = false
+
+    private var paneTitle: String {
+        Localized.text(permission.settingsListKey(for: guidanceStyle))
+    }
+
+    private var titleText: String {
+        if guidanceStyle.usesPlusButtonFlow {
+            return Localized.format("permissionGuide.plusTitle", Self.appName, paneTitle)
+        }
+        return Localized.format("permissionGuide.dragTitle", Self.appName)
+    }
+
+    private var instructionText: String {
+        let key = permission.helperInstructionKey(for: guidanceStyle)
+        if guidanceStyle.usesPlusButtonFlow {
+            return Localized.text(key)
+        }
+        return Localized.format(key, paneTitle)
+    }
 
     var body: some View {
         HStack(spacing: 18) {
             iconWell
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Localized.format("permissionGuide.dragTitle", Self.appName))
-                    .font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(titleText)
+                    .font(.system(size: 14.5, weight: .semibold))
                     .foregroundStyle(.white)
-                Text(Localized.format("permissionGuide.dragInstruction",
-                                      Localized.text(permission.settingsListKey)))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
+                Text(instructionText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.72))
                     .fixedSize(horizontal: false, vertical: true)
+                if guidanceStyle.usesPlusButtonFlow {
+                    HStack(spacing: 8) {
+                        helperActionButton(
+                            title: Localized.text("permissionGuide.revealInFinder"),
+                            systemImage: "folder") {
+                                onRevealInFinder?()
+                                NSWorkspace.shared.activateFileViewerSelecting([applicationURL])
+                            }
+                        helperActionButton(
+                            title: Localized.text(copiedPath
+                                                  ? "permissionGuide.pathCopied"
+                                                  : "permissionGuide.copyPath"),
+                            systemImage: copiedPath ? "checkmark" : "doc.on.doc") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(applicationURL.path, forType: .string)
+                                copiedPath = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                    copiedPath = false
+                                }
+                            }
+                    }
+                    .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 16)
+        .padding(.vertical, 14)
         .background(card)
         .opacity(isPresented ? 1 : 0)
         .offset(y: isPresented ? 0 : -12)
@@ -126,6 +171,22 @@ struct PermissionDragAssistantView: View {
             withAnimation(.easeInOut(duration: 0.28).delay(0.45)) { nudge = true }
             withAnimation(.easeInOut(duration: 0.28).delay(0.73)) { nudge = false }
         }
+    }
+
+    private func helperActionButton(title: String, systemImage: String,
+                                    action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.92))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private var iconWell: some View {
@@ -166,14 +227,18 @@ struct PermissionDragAssistantView: View {
 /// clear of the privacy list the user is dragging onto.
 @MainActor
 final class PermissionDragAssistantController {
-    nonisolated private static let panelSize = NSSize(width: 560, height: 112)
+    nonisolated static func panelSize(for style: PermissionGuidanceStyle) -> NSSize {
+        NSSize(width: 560, height: style.usesPlusButtonFlow ? 136 : 112)
+    }
     nonisolated private static let gap: CGFloat = 10
     nonisolated private static let screenInset: CGFloat = 12
     /// ~3 seconds at the 120 ms tick: enough for a cold System Settings launch, short enough that
     /// the helper is not late when window geometry is simply unreadable.
     nonisolated private static let settingsLaunchSamples = 25
     static let systemSettingsBundleID = "com.apple.systempreferences"
+    static let finderBundleID = "com.apple.finder"
 
+    private let guidanceStyle: PermissionGuidanceStyle
     private var panel: NSPanel?
     private var hosting: NSHostingController<PermissionDragAssistantView>?
     private var followTask: Task<Void, Never>?
@@ -183,6 +248,9 @@ final class PermissionDragAssistantController {
     /// Set once System Settings has actually been the frontmost app; only after that does leaving
     /// it count as "the user is done here".
     private var hasSeenSettingsFrontmost = false
+    /// Set when the user clicks "Reveal in Finder" on the helper card so switching to Finder to
+    /// drag the highlighted bundle into System Settings' `+` file picker does not dismiss it.
+    private var allowFinderFrontmost = false
     /// True once the window-geometry read has failed: from then on the panel rests at the
     /// fallback spot rather than retrying a permission it will never have. Exposed for tests.
     private(set) var isUsingFallbackPosition = false
@@ -195,10 +263,12 @@ final class PermissionDragAssistantController {
     private let screenVisibleFrame: (NSRect) -> NSRect?
     private let fallbackVisibleFrame: () -> NSRect?
 
-    init(settingsWindowFrame: (() -> NSRect?)? = nil,
+    init(guidanceStyle: PermissionGuidanceStyle = .current,
+         settingsWindowFrame: (() -> NSRect?)? = nil,
          frontmostBundleID: (() -> String?)? = nil,
          screenVisibleFrame: ((NSRect) -> NSRect?)? = nil,
          fallbackVisibleFrame: (() -> NSRect?)? = nil) {
+        self.guidanceStyle = guidanceStyle
         self.settingsWindowFrame = settingsWindowFrame ?? { Self.systemSettingsWindowFrame() }
         self.frontmostBundleID = frontmostBundleID ?? {
             NSWorkspace.shared.frontmostApplication?.bundleIdentifier
@@ -209,6 +279,11 @@ final class PermissionDragAssistantController {
         self.fallbackVisibleFrame = fallbackVisibleFrame ?? {
             (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame
         }
+    }
+
+    /// Test hook: simulate the user clicking "Reveal in Finder" on the helper card.
+    func allowFinderForTesting() {
+        allowFinderFrontmost = true
     }
 
     /// Test hook: run one follow tick and report the panel's current state.
@@ -225,9 +300,12 @@ final class PermissionDragAssistantController {
     func show(permission: MoussePermissionKind, onAcceptedDrop: @escaping () -> Void) {
         self.permission = permission
         self.onAcceptedDrop = onAcceptedDrop
+        allowFinderFrontmost = false
+        let designedSize = Self.panelSize(for: guidanceStyle)
         let root = PermissionDragAssistantView(
             permission: permission,
             applicationURL: Bundle.main.bundleURL,
+            guidanceStyle: guidanceStyle,
             onDragEnded: { [weak self] accepted in
                 guard accepted else { return }
                 // The helper's only job is done; remove it before System Settings shows an
@@ -235,6 +313,9 @@ final class PermissionDragAssistantController {
                 // layered above it.
                 self?.hide()
                 self?.onAcceptedDrop?()
+            },
+            onRevealInFinder: { [weak self] in
+                self?.allowFinderFrontmost = true
             })
 
         let host: NSHostingController<PermissionDragAssistantView>
@@ -251,7 +332,7 @@ final class PermissionDragAssistantController {
         if let existing = self.panel {
             panel = existing
         } else {
-            panel = NSPanel(contentRect: NSRect(origin: .zero, size: Self.panelSize),
+            panel = NSPanel(contentRect: NSRect(origin: .zero, size: designedSize),
                             styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
             panel.isFloatingPanel = true
@@ -269,8 +350,8 @@ final class PermissionDragAssistantController {
         // Assigning `contentViewController` collapses the panel to the view's pre-layout fitting
         // size (0×0), which would make every later frame computation zero-sized and the card
         // invisible. Pin the designed size explicitly.
-        panel.setContentSize(Self.panelSize)
-        panel.setFrame(NSRect(origin: panel.frame.origin, size: Self.panelSize), display: false)
+        panel.setContentSize(designedSize)
+        panel.setFrame(NSRect(origin: panel.frame.origin, size: designedSize), display: false)
         // Invisible until a real Settings window is measured; the first measured frame plays the
         // entrance, so the card never pops in at a stale position.
         panel.alphaValue = 0
@@ -286,6 +367,7 @@ final class PermissionDragAssistantController {
         missingSamples = 0
         hasAnimatedIn = false
         hasSeenSettingsFrontmost = false
+        allowFinderFrontmost = false
         isUsingFallbackPosition = false
         permission = nil
         panel?.orderOut(nil)
@@ -328,7 +410,8 @@ final class PermissionDragAssistantController {
         if panel.isVisible, hasAnimatedIn, hasSeenSettingsFrontmost,
            let frontmost = frontmostBundleID(),
            frontmost != Self.systemSettingsBundleID,
-           frontmost != Bundle.main.bundleIdentifier {
+           frontmost != Bundle.main.bundleIdentifier,
+           !(allowFinderFrontmost && frontmost == Self.finderBundleID) {
             hide()
             return
         }

@@ -8,6 +8,7 @@ import SwiftUI
 final class PermissionGuideModel: ObservableObject {
     @Published private(set) var flow: PermissionGuideFlow
     @Published private(set) var isChecking = false
+    let guidanceStyle: PermissionGuidanceStyle
 
     private let access: () -> PermissionAccess
     /// Where "open Settings" sends the user. Injected so tests can assert the call without
@@ -22,8 +23,10 @@ final class PermissionGuideModel: ObservableObject {
 
     init(access: @escaping () -> PermissionAccess = { .current },
          openSettings: ((MoussePermissionKind) -> Void)? = nil,
-         refreshInterval: Duration = .seconds(1)) {
+         refreshInterval: Duration = .seconds(1),
+         guidanceStyle: PermissionGuidanceStyle = .current) {
         self.access = access
+        self.guidanceStyle = guidanceStyle
         self.openSettingsPane = openSettings ?? { kind in
             kind.request()
             kind.openSettings()
@@ -106,7 +109,7 @@ struct PermissionGuideView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
             }
-            .padding(.top, 16)
+            .padding(.top, 12)
 
             VStack(spacing: 0) {
                 ForEach(Array(model.permissions.enumerated()), id: \.element) { index, kind in
@@ -123,17 +126,38 @@ struct PermissionGuideView: View {
                 .fill(Color.primary.opacity(0.04)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08)))
-            .padding(.top, 20)
+            .padding(.top, 16)
 
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 Label(Localized.text("permissionGuide.autoCheck"), systemImage: "checkmark.circle")
-                Label(Localized.text("permissionGuide.dragHint"), systemImage: "hand.draw")
+                Label(
+                    Localized.text(model.guidanceStyle.usesPlusButtonFlow
+                                   ? "permissionGuide.plusHint" : "permissionGuide.dragHint"),
+                    systemImage: model.guidanceStyle.usesPlusButtonFlow
+                        ? "plus.circle" : "hand.draw")
+                    .lineLimit(2)
             }
             .font(.system(size: 11))
             .foregroundStyle(.secondary)
-            .padding(.top, 16)
+            .padding(.top, 12)
 
-            Spacer(minLength: 16)
+            if model.guidanceStyle.usesPlusButtonFlow {
+                HStack(spacing: 8) {
+                    Button {
+                        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                    } label: {
+                        Label(Localized.text("permissionGuide.revealInFinder"),
+                              systemImage: "folder")
+                            .font(.system(size: 11))
+                    }
+                    .controlSize(.small)
+                    PermissionCopyPathButton(url: Bundle.main.bundleURL)
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 8)
+            }
+
+            Spacer(minLength: 10)
 
             switch model.primaryAction() {
             case .finish:
@@ -145,8 +169,9 @@ struct PermissionGuideView: View {
                 .buttonStyle(PermissionPrimaryButtonStyle())
             case .openSettings(let kind):
                 Button { onOpenSettings(kind) } label: {
-                    Text(Localized.format("permissionGuide.openSettingsFor",
-                                          Localized.text(kind.localizationKey)))
+                    Text(Localized.format(
+                        "permissionGuide.openSettingsFor",
+                        Localized.text(kind.settingsListKey(for: model.guidanceStyle))))
                         .font(.system(size: 13, weight: .semibold))
                         .frame(maxWidth: .infinity).frame(height: 32)
                 }
@@ -154,13 +179,14 @@ struct PermissionGuideView: View {
             }
         }
         .padding(.horizontal, 30)
-        .padding(.top, 26)
-        .padding(.bottom, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 20)
         .frame(width: 560, height: 420)
     }
 
     private func permissionRow(_ kind: MoussePermissionKind) -> some View {
         let granted = model.isGranted(kind)
+        let titleKey = kind.settingsListKey(for: model.guidanceStyle)
         return HStack(spacing: 14) {
             Image(systemName: kind.systemImage)
                 .font(.system(size: 16, weight: .medium))
@@ -168,7 +194,7 @@ struct PermissionGuideView: View {
                 .background(Color.primary.opacity(0.06),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
-                Text(Localized.text(kind.localizationKey))
+                Text(Localized.text(titleKey))
                     .font(.system(size: 13, weight: .semibold))
                 Text(Localized.text(kind.purposeKey))
                     .font(.system(size: 11))
@@ -190,12 +216,31 @@ struct PermissionGuideView: View {
                 }
                 .controlSize(.regular)
                 .accessibilityLabel(Localized.format("permissionGuide.openSettingsFor",
-                                                     Localized.text(kind.localizationKey)))
+                                                     Localized.text(titleKey)))
             }
         }
         .padding(.horizontal, 16)
-        .frame(height: 72)
+        .frame(height: 66)
         .animation(.easeOut(duration: 0.18), value: granted)
+    }
+}
+
+private struct PermissionCopyPathButton: View {
+    let url: URL
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(url.path, forType: .string)
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+        } label: {
+            Label(Localized.text(copied ? "permissionGuide.pathCopied" : "permissionGuide.copyPath"),
+                  systemImage: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 11))
+        }
+        .controlSize(.small)
     }
 }
 

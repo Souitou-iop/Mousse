@@ -230,6 +230,16 @@
 "permissionGuide.dragInstruction" = "Suelta el icono en la lista «%@» de Ajustes del Sistema y actívalo.";
 "permissionGuide.dragIconLabel" = "Icono de la aplicación Mousse";
 "permissionGuide.dragIconHelp" = "Arrastra a la lista de privacidad de Ajustes del Sistema";
+"permissionGuide.pane.protectionOverride" = "Anulación de las protecciones del sistema y las apps";
+"permissionGuide.pane.deviceControl" = "Control del dispositivo y acceso a datos";
+"permissionGuide.plusHint" = "Pulsa «+» para añadir Mousse (si ya está activado, quítalo con «-» primero)";
+"permissionGuide.plusTitle" = "Añade %@ a «%@»";
+"permissionGuide.plusInstruction.accessibilityOverride" = "Pulsa «+» → «Solicitudes recientes» o «Seleccionar app…» (arrastra el icono o pega la ruta) y elige «Anular protecciones del sistema».";
+"permissionGuide.plusInstruction.deviceControl" = "Pulsa «+» → selecciona Mousse en el selector (arrastra el icono o pega la ruta) y actívalo.";
+"permissionGuide.plusInstruction.inputMonitoring" = "Pulsa «+» → arrastra el icono al selector o pega la ruta, actívalo y reinicia Mousse.";
+"permissionGuide.revealInFinder" = "Mostrar en Finder";
+"permissionGuide.copyPath" = "Copiar ruta";
+"permissionGuide.pathCopied" = "Copiado";
 "action.spaceLeft" = "Mover a Space izquierdo";
 "action.spaceRight" = "Mover a Space derecho";
 "action.missionControl" = "Mission Control";
@@ -293,4 +303,12 @@
 "update.releaseNotes" = "Novedades de %@";
 "update.automatic" = "Buscar actualizaciones automáticamente";
 "update.automaticDescription" = "Comprueba GitHub Releases una vez al día en segundo plano.";
+"update.alert.availableTitle" = "Mousse %@ está disponible";
+"update.alert.currentVersion" = "Versión actual: %@";
+"update.alert.updateNow" = "Actualizar ahora";
+"update.alert.later" = "Más tarde";
+"update.alert.upToDateTitle" = "Estás al día";
+"update.alert.upToDateMessage" = "Mousse %@ es la versión más reciente.";
+"update.alert.failedTitle" = "No se pudo buscar actualizaciones";
+"update.alert.downloadFailedTitle" = "Error al actualizar";
 

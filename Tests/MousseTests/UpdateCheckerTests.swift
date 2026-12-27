@@ -429,6 +429,34 @@ final class UpdateCheckerTests: XCTestCase {
         guard case .failed(let reason) = state else { return XCTFail("expected .failed, got \(state)") }
         XCTAssertTrue(reason.contains("SHA256SUMS"), reason)
     }
+
+    func testCheckManuallyAlwaysPresentsOutcome() async {
+        var presented: [UpdateChecker.Phase] = []
+        let upToDate = UpdateChecker(currentVersion: "0.35.0", defaults: makeDefaults()) { _ in
+            (self.releaseJSON(tag: "v0.35.0"), self.httpResponse(200))
+        }
+        let phase = await upToDate.checkManually { presented.append($0) }
+        XCTAssertEqual(phase, .upToDate(current: "0.35.0"))
+        XCTAssertEqual(presented, [.upToDate(current: "0.35.0")])
+
+        presented.removeAll()
+        let failing = UpdateChecker(currentVersion: "0.35.0", defaults: makeDefaults()) { _ in
+            (Data(), self.httpResponse(502))
+        }
+        let failPhase = await failing.checkManually { presented.append($0) }
+        guard case .failed(let reason) = failPhase else { return XCTFail("expected .failed") }
+        XCTAssertTrue(reason.contains("502"))
+        XCTAssertEqual(presented, [failPhase])
+    }
+
+    func testAlertNotesPreviewCollapsesBlankLinesAndTruncates() {
+        let input = "  Line 1  \n\n\n  Line 2 \n" + String(repeating: "a", count: 400)
+        let preview = UpdateChecker.alertNotesPreview(input, limit: 40)
+        XCTAssertTrue(preview.hasPrefix("Line 1\n\nLine 2\n"))
+        XCTAssertTrue(preview.hasSuffix("…"))
+        XCTAssertLessThanOrEqual(preview.count, 41)
+        XCTAssertEqual(UpdateChecker.alertNotesPreview("   \n  "), "")
+    }
 }
 
 private actor RequestCounter {

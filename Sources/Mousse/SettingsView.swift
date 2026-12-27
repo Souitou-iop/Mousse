@@ -191,10 +191,12 @@ struct SettingsView: View {
                         }
                     }
                 case .failed:
-                    Button(Localized.text("update.retryDownload")) { updates.download(release) }
+                    Button(Localized.text("update.retryDownload")) {
+                        updates.download(release, notifyOnFailure: true)
+                    }
                 case .idle:
                     Button(Localized.format("update.downloadVersion", release.version)) {
-                        updates.download(release)
+                        updates.download(release, notifyOnFailure: true)
                     }
                 }
             case .failed(let reason):
@@ -209,11 +211,17 @@ struct SettingsView: View {
             }
         }
         if case .available(let release) = updates.phase {
+            if case .failed(let reason) = updates.downloadState {
+                Text(reason)
+                    .font(.caption).foregroundStyle(.orange)
+                    .textSelection(.enabled)
+            }
             Link(Localized.format("update.releaseNotes", release.tag), destination: release.htmlURL)
                 .font(.caption)
-        } else if case .failed = updates.phase {
-            Text(Localized.text("update.failedHint"))
+        } else if case .failed(let reason) = updates.phase {
+            Text("\(Localized.text("update.failedHint")) \(reason)")
                 .font(.caption).foregroundStyle(.secondary)
+                .textSelection(.enabled)
         }
         Toggle(Localized.text("update.automatic"), isOn: $store.config.automaticallyChecksForUpdates)
             .help(Localized.text("update.automaticDescription"))

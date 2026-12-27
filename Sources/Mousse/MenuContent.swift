@@ -113,10 +113,12 @@ struct MenuContent: View {
                     }
                 }
             case .failed:
-                Button(Localized.text("update.retryDownload")) { updates.download(release) }
+                Button(Localized.text("update.retryDownload")) {
+                    updates.download(release, notifyOnFailure: true)
+                }
             case .idle:
                 Button(Localized.format("menu.updateAvailable", release.version)) {
-                    updates.download(release)
+                    updates.download(release, notifyOnFailure: true)
                 }
             }
         } else if updates.phase.isChecking {
@@ -124,7 +126,7 @@ struct MenuContent: View {
                 .disabled(true)
         } else {
             Button(Localized.text("menu.checkForUpdates")) {
-                Task { await updates.check() }
+                Task { await updates.checkManually() }
             }
         }
     }

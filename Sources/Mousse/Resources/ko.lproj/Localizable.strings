@@ -230,6 +230,16 @@
 "permissionGuide.dragInstruction" = "아이콘을 시스템 설정의 ‘%@’ 목록에 놓은 뒤 스위치를 켜세요.";
 "permissionGuide.dragIconLabel" = "Mousse 앱 아이콘";
 "permissionGuide.dragIconHelp" = "시스템 설정 개인정보 목록으로 드래그";
+"permissionGuide.pane.protectionOverride" = "시스템 및 앱 보호 기능 오버라이드";
+"permissionGuide.pane.deviceControl" = "기기 제어 및 데이터 접근";
+"permissionGuide.plusHint" = "‘+’로 Mousse를 추가하세요 (업데이트 후 기존 항목이 켜져 있는데 동작하지 않으면 ‘-’로 제거 후 다시 추가)";
+"permissionGuide.plusTitle" = "‘%2$@’에 %1$@ 추가";
+"permissionGuide.plusInstruction.accessibilityOverride" = "‘+’ → ‘최근 요청’ 또는 ‘앱 선택…’(왼쪽 아이콘 드래그 또는 경로 붙여넣기) 후 ‘시스템 보호 기능 오버라이드’를 선택하세요.";
+"permissionGuide.plusInstruction.deviceControl" = "‘+’ → 파일 선택 창에서 Mousse를 선택(아이콘 드래그 또는 경로 붙여넣기)하고 켜세요.";
+"permissionGuide.plusInstruction.inputMonitoring" = "‘+’ → 파일 선택 창에 왼쪽 아이콘을 드래그하거나 경로를 붙여넣고 켠 뒤 Mousse를 재시작하세요.";
+"permissionGuide.revealInFinder" = "Finder에서 보기";
+"permissionGuide.copyPath" = "경로 복사";
+"permissionGuide.pathCopied" = "복사됨";
 "action.spaceLeft" = "왼쪽 Space로 이동";
 "action.spaceRight" = "오른쪽 Space로 이동";
 "action.missionControl" = "Mission Control";
@@ -293,4 +303,12 @@
 "update.releaseNotes" = "%@ 변경 사항";
 "update.automatic" = "자동으로 업데이트 확인";
 "update.automaticDescription" = "GitHub Releases를 하루에 한 번 백그라운드에서 확인합니다.";
+"update.alert.availableTitle" = "Mousse %@ 버전을 사용할 수 있습니다";
+"update.alert.currentVersion" = "현재 버전: %@";
+"update.alert.updateNow" = "지금 업데이트";
+"update.alert.later" = "나중에";
+"update.alert.upToDateTitle" = "최신 버전입니다";
+"update.alert.upToDateMessage" = "현재 사용 중인 Mousse %@ 버전이 최신입니다.";
+"update.alert.failedTitle" = "업데이트 확인 실패";
+"update.alert.downloadFailedTitle" = "업데이트 실패";
 

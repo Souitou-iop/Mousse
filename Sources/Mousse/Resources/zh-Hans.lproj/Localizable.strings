@@ -230,6 +230,16 @@
 "permissionGuide.dragInstruction" = "把图标拖到系统设置里的“%@”列表，再打开开关。";
 "permissionGuide.dragIconLabel" = "Mousse 应用图标";
 "permissionGuide.dragIconHelp" = "拖入系统设置的隐私列表";
+"permissionGuide.pane.protectionOverride" = "系统与App保护覆盖";
+"permissionGuide.pane.deviceControl" = "设备控制与数据访问";
+"permissionGuide.plusHint" = "点“+”添加 Mousse（更新后若旧条目开着但失效，先点“-”移除再加）";
+"permissionGuide.plusTitle" = "将 %@ 添加到“%@”";
+"permissionGuide.plusInstruction.accessibilityOverride" = "点“+”→ 选“最近请求”或“选取App…”（可把左图拖入或粘贴路径），再选“覆盖系统保护”。";
+"permissionGuide.plusInstruction.deviceControl" = "点“+”→ 在选文件窗选中 Mousse（可拖入左图或粘贴路径），再打开开关。";
+"permissionGuide.plusInstruction.inputMonitoring" = "点“+”→ 把左图拖入选文件窗或粘贴路径，打开开关后重启 Mousse。";
+"permissionGuide.revealInFinder" = "在访达中显示";
+"permissionGuide.copyPath" = "复制路径";
+"permissionGuide.pathCopied" = "已复制";
 "action.spaceLeft" = "向左移动一个 Space";
 "action.spaceRight" = "向右移动一个 Space";
 "action.missionControl" = "调度中心";
@@ -293,4 +303,12 @@
 "update.releaseNotes" = "%@ 更新内容";
 "update.automatic" = "自动检查更新";
 "update.automaticDescription" = "每天在后台检查一次 GitHub Releases。";
+"update.alert.availableTitle" = "发现新版本 Mousse %@";
+"update.alert.currentVersion" = "当前版本：%@";
+"update.alert.updateNow" = "立即更新";
+"update.alert.later" = "稍后";
+"update.alert.upToDateTitle" = "已是最新版本";
+"update.alert.upToDateMessage" = "当前运行的 Mousse %@ 已是最新版本。";
+"update.alert.failedTitle" = "检查更新失败";
+"update.alert.downloadFailedTitle" = "更新失败";
 
